@@ -22,8 +22,8 @@ on:
     tags: ['v*']
 
 env:
-  CREATOR_VERSION: "2.4.15"
-  CREATOR_URL: "https://download.cocos.com/CocosCreator/v2.4.15/CocosCreator_v2.4.15_20250328_mac.zip"
+  CREATOR_VERSION: "2.4.11"
+  CREATOR_URL: "https://download.cocos.com/CocosCreator/v2.4.11/CocosCreator-v2.4.11-mac-20230104.zip"
   CCZ_REPO: "https://github.com/cereschen/ccz-remake.git"
 
 jobs:
@@ -123,6 +123,12 @@ jobs:
 
           mkdir -p "$PWD/build"
 
+          # 预置 Creator 自带模板，减少它自己创建原生工程的步骤
+          TEMPLATE="$PWD/CocosCreator.app/Contents/Resources/cocos2d-x/templates/js-template-default"
+          rm -rf "$PWD/build/jsb-link"
+          mkdir -p "$PWD/build/jsb-link"
+          cp -R "$TEMPLATE/." "$PWD/build/jsb-link/"
+
           if command -v gtimeout >/dev/null 2>&1; then
             TIMEOUT_CMD="gtimeout 2400"
           elif command -v timeout >/dev/null 2>&1; then
@@ -136,12 +142,12 @@ jobs:
             $TIMEOUT_CMD "$CREATOR" \
               --path "$PWD/game" \
               --build "platform=ios;debug=false;buildPath=$PWD/build;template=default;autoCompile=false" \
-              --force --no-sandbox --disable-gpu
+              --force --no-sandbox --disable-gpu --in-process-gpu
           else
             "$CREATOR" \
               --path "$PWD/game" \
               --build "platform=ios;debug=false;buildPath=$PWD/build;template=default;autoCompile=false" \
-              --force --no-sandbox --disable-gpu
+              --force --no-sandbox --disable-gpu --in-process-gpu
           fi
 
           echo "== 产物检查 =="
