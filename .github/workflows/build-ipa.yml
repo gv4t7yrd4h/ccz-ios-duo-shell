@@ -1,7 +1,10 @@
 name: 全自动构建曹操传 IPA (iPhone Duo · 无 JIT · 自签)
 
-# 全程云端：下载 Cocos Creator → 备菜(生成 Xcode 工程) → 注入 Duo → 炒(编译) → 签名出 IPA
-# 你什么都不用装，只需在 Actions 页面点 Run，或 push 一个 v* 的 tag。
+# 两段式：
+#   1) macos-15：跑 Cocos Creator，生成 Xcode 工程（不需要 Xcode 27）
+#   2) xcode-27：用 Xcode 27.2 注入 Duo 适配并编译导出 IPA
+# 用户什么都不用装，也不用提供 native/ 或证书。
+
 on:
   workflow_dispatch:
     inputs:
@@ -12,53 +15,45 @@ on:
         type: choice
         options: [development, ad-hoc]
       bundle_id:
-        description: 'Bundle ID（要与你的证书匹配）'
+        description: 'Bundle ID'
         required: false
         default: 'com.yourname.cczduo'
   push:
     tags: ['v*']
 
 env:
-  # 2.4.15 是 2.x 最后维护版，修掉了 2.4.11 在 macOS 上「Creating native cocos project」卡死的问题
   CREATOR_VERSION: "2.4.15"
   CREATOR_URL: "https://download.cocos.com/CocosCreator/v2.4.15/CocosCreator_v2.4.15_20250328_mac.zip"
   CCZ_REPO: "https://github.com/cereschen/ccz-remake.git"
 
 jobs:
-  build:
-    runs-on: xcode-27
-    timeout-minutes: 120
+  # ============================================================
+  # 第一段：在兼容性更好的 macOS 上用 Creator 生成 Xcode 工程
+  # ============================================================
+  prepare:
+    runs-on: macos-15
+    timeout-minutes: 90
 
     steps:
       - name: 检出壳工程
         uses: actions/checkout@v4
 
-      - name: 选择 Xcode 27.2 + 校验 iPhone Duo
-        run: |
-          sudo xcode-select -s /Applications/Xcode_27.2.app
-          xcodebuild -version
-          echo "== iPhone Duo 运行时 =="
-          xcrun simctl list runtimes | grep -i 'iPhone19-4' || true
-          xcrun simctl list devicetypes | grep -i 'Duo' || true
-
-      # ============ 第一步：下载 Cocos Creator（带缓存，第二次起秒过）============
       - name: 缓存 Cocos Creator
         id: creator-cache
         uses: actions/cache@v4
         with:
           path: CocosCreator.app
-          key: cocos-creator-${{ env.CREATOR_VERSION }}-v1
+          key: cocos-creator-${{ env.CREATOR_VERSION }}-macos15-v1
 
       - name: 下载 Cocos Creator
         if: steps.creator-cache.outputs.cache-hit != 'true'
         run: |
-          echo "== 下载 Cocos Creator 2.4.11（约 700MB）=="
+          echo "== 下载 Cocos Creator ${{ env.CREATOR_VERSION }} =="
           curl -fL --retry 3 -o cocos.zip "$CREATOR_URL"
           unzip -q cocos.zip
           xattr -cr CocosCreator.app || true
           ls -d CocosCreator.app
 
-      # ============ 第二步：拉取游戏源码 ============
       - name: 拉取游戏工程 ccz-remake
         run: |
           git clone --depth 1 "$CCZ_REPO" game
@@ -79,85 +74,113 @@ jobs:
           d['ios']['packageName'] = bid
           d['ios']['ios_enable_jit'] = False
           json.dump(d, open(p,'w',encoding='utf-8'), ensure_ascii=False, indent=2)
-          print('builder.json 已设: packageName=%s, ios_enable_jit=false' % bid)
+          print('builder.json: packageName=%s, ios_enable_jit=false' % bid)
 
           p2 = 'game/settings/project.json'
           d2 = json.load(open(p2, encoding='utf-8'))
           d2['version'] = ver
           json.dump(d2, open(p2,'w',encoding='utf-8'), ensure_ascii=False, indent=2)
-          print('project.json 已对齐版本: %s' % ver)
+          print('project.json: version=%s' % ver)
           PY
 
-      # ============ 第三步：备菜 —— Cocos 命令行生成 Xcode 工程 ============
-      - name: 诊断 GUI / Python 环境
+      - name: 诊断环境
         run: |
-          echo "launchctl manager: $(launchctl managername 2>/dev/null || echo unknown)"
-          echo "user: $(id -un) uid: $(id -u)"
+          echo "manager=$(launchctl managername 2>/dev/null || echo unknown)"
           python3 --version
-          echo "== 检查 Cocos console 脚本 =="
+          xcodebuild -version | head -2
           test -d CocosCreator.app/Contents/Resources/cocos2d-x/tools/cocos2d-console/bin
 
-      - name: 修 Python 兼容并预置模板后生成 Xcode 工程
+      - name: 生成 iOS Xcode 工程
         run: |
           set -e
           CREATOR="$PWD/CocosCreator.app/Contents/MacOS/CocosCreator"
           CONSOLE_TOOLS="$PWD/CocosCreator.app/Contents/Resources/cocos2d-x/tools"
-          TEMPLATE="$PWD/CocosCreator.app/Contents/Resources/cocos2d-x/templates/js-template-default"
           chmod +x "$CREATOR"
           xattr -cr CocosCreator.app || true
 
-          # 双保险：直接修老脚本 + 给解释器注入兼容层
+          # 修 Cocos 老脚本与 Python 3.x 的兼容问题
           python3 "$PWD/scripts/patch_cocos_py.py" "$CONSOLE_TOOLS"
           export PYTHONPATH="$PWD/scripts/pycompat${PYTHONPATH:+:$PYTHONPATH}"
 
-          # 关键改动：先把 Creator 自带的 iOS 模板铺好，绕开它自己创建原生工程时卡死
-          rm -rf "$PWD/build/jsb-link"
-          mkdir -p "$PWD/build/jsb-link"
-          cp -R "$TEMPLATE/." "$PWD/build/jsb-link/"
-          echo "== 已预置 iOS 模板 =="
-          find "$PWD/build/jsb-link" -name '*.xcodeproj' | head -3
+          mkdir -p "$PWD/build"
 
-          # 最多等 25 分钟，别再无限卡住
           if command -v gtimeout >/dev/null 2>&1; then
-            TIMEOUT_CMD="gtimeout 1500"
+            TIMEOUT_CMD="gtimeout 2400"
           elif command -v timeout >/dev/null 2>&1; then
-            TIMEOUT_CMD="timeout 1500"
+            TIMEOUT_CMD="timeout 2400"
           else
             TIMEOUT_CMD=""
           fi
 
-          echo "== 开始构建 iOS 原生工程（template=default，无 JIT）=="
+          echo "== Creator 开始构建 iOS 工程（template=default，无 JIT）=="
           if [ -n "$TIMEOUT_CMD" ]; then
             $TIMEOUT_CMD "$CREATOR" \
               --path "$PWD/game" \
               --build "platform=ios;debug=false;buildPath=$PWD/build;template=default;autoCompile=false" \
-              --force --no-sandbox --disable-gpu --in-process-gpu
+              --force --no-sandbox --disable-gpu
           else
             "$CREATOR" \
               --path "$PWD/game" \
               --build "platform=ios;debug=false;buildPath=$PWD/build;template=default;autoCompile=false" \
-              --force --no-sandbox --disable-gpu --in-process-gpu
+              --force --no-sandbox --disable-gpu
           fi
 
-          echo "== 构建产物 =="
+          echo "== 产物检查 =="
           find build -name '*.xcodeproj' -o -name '*.xcworkspace' | head -5 || true
-          if [ ! -d build/jsb-link/assets ]; then
+          test -d build/jsb-link/assets || {
             echo "::error::Cocos 未写出 assets，构建不完整"
             exit 1
-          fi
+          }
+          find build -name '*.xcodeproj' -o -name '*.xcworkspace' | grep -q . || {
+            echo "::error::Cocos 未生成 Xcode 工程"
+            exit 1
+          }
+
+      - name: 上传 Xcode 工程
+        uses: actions/upload-artifact@v4
+        with:
+          name: ccz-xcode-project
+          path: build/jsb-link/**
+          if-no-files-found: error
+          retention-days: 1
+
+  # ============================================================
+  # 第二段：Xcode 27.2 注入 Duo 适配并编译出 IPA
+  # ============================================================
+  build:
+    needs: prepare
+    runs-on: xcode-27
+    timeout-minutes: 120
+
+    steps:
+      - name: 检出壳工程（拿注入脚本）
+        uses: actions/checkout@v4
+
+      - name: 选择 Xcode 27.2 + 校验 iPhone Duo
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app
+          xcodebuild -version
+          echo "== iPhone Duo 运行时 =="
+          xcrun simctl list runtimes | grep -i 'iPhone19-4' || true
+          xcrun simctl list devicetypes | grep -i 'Duo' || true
+
+      - name: 下载 Cocos 生成的 Xcode 工程
+        uses: actions/download-artifact@v4
+        with:
+          name: ccz-xcode-project
+          path: build/jsb-link
 
       - name: 定位 Xcode 工程
         id: locate
         run: |
           PROJ=$(find build -name '*.xcodeproj' -o -name '*.xcworkspace' | head -1 || true)
           if [ -z "$PROJ" ]; then
-            echo "::error::Cocos 未生成 Xcode 工程。查看上一步日志。"
+            echo "::error::未找到 Xcode 工程"
             exit 1
           fi
           echo "project=$PROJ" >> "$GITHUB_OUTPUT"
           echo "找到: $PROJ"
 
-      # ============ 第四步：注入 Duo 适配 ============
       - name: 注入 iPhone Duo 适配层并关闭 JIT
         run: |
           IOS_DIR=$(dirname "${{ steps.locate.outputs.project }}")
@@ -165,8 +188,7 @@ jobs:
           IPLIST="$IOS_DIR/Resources/Info.plist"
           [ -f "$IPLIST" ] && bash scripts/patch_info_plist.sh "$IPLIST" || true
 
-      # ============ 第五步：签名材料 ============
-      - name: 导入签名证书
+      - name: 导入签名证书（可选）
         id: sign
         env:
           P12_BASE64: ${{ secrets.SIGN_P12_BASE64 }}
@@ -176,7 +198,7 @@ jobs:
         run: |
           if [ -z "$P12_BASE64" ]; then
             echo "has_sign=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::未配签名证书，将产出 ad-hoc IPA（你拿到后用 Sideloadly 自签即可装）"
+            echo "::warning::未配证书，产出 ad-hoc IPA（拿到后自签即可）"
             exit 0
           fi
           set -e
@@ -197,7 +219,6 @@ jobs:
           echo "prov_uuid=$UUID" >> "$GITHUB_OUTPUT"
           echo "签名身份: $IDENTITY"
 
-      # ============ 第六步：炒 —— xcodebuild 编译 ============
       - name: xcodebuild archive
         env:
           BUNDLE_ID: ${{ inputs.bundle_id || 'com.yourname.cczduo' }}
@@ -206,7 +227,10 @@ jobs:
           PROJ="${{ steps.locate.outputs.project }}"
           if [[ "$PROJ" == *.xcworkspace ]]; then ARG="-workspace $PROJ"; else ARG="-project $PROJ"; fi
           SCHEME=$(find "$(dirname "$PROJ")/xcshareddata/xcschemes" -name '*.xcscheme' 2>/dev/null | head -1 | xargs basename 2>/dev/null | sed 's/.xcscheme//' || true)
-          SCHEME="${SCHEME:-Runtime}"
+          if [ -z "$SCHEME" ] && [[ "$PROJ" == *.xcodeproj ]]; then
+            SCHEME=$(basename "$PROJ" .xcodeproj)
+          fi
+          SCHEME="${SCHEME:-HelloJavascript}"
           echo "scheme=$SCHEME"
           if [ "${{ steps.sign.outputs.has_sign }}" = "true" ]; then
             xcodebuild $ARG -scheme "$SCHEME" -configuration Release \
@@ -217,7 +241,7 @@ jobs:
               DEVELOPMENT_TEAM="${{ secrets.DEVELOPMENT_TEAM }}" \
               CC_IOS_FORCE_DISABLE_JIT=1 clean archive
           else
-            echo "::warning::无证书，用 ad-hoc 签名编译（需你重签）"
+            echo "::warning::无证书，用 ad-hoc 签名编译"
             xcodebuild $ARG -scheme "$SCHEME" -configuration Release \
               -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/ccz.xcarchive" \
               CODE_SIGN_IDENTITY="-" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
