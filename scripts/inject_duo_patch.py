@@ -23,7 +23,8 @@ import re
 import sys
 
 
-IMPORT_LINE = '#import "CCZDuoAdaptiveView.h"'
+# 直接引入 .m，让它随 RootViewController.mm 一起编译，无需改 pbxproj。
+IMPORT_LINE = '#import "CCZDuoAdaptiveView.m"'
 ASSIGN_RE = re.compile(
     r"(?m)^(?P<indent>[ \t]*)(?P<target>"
     r"(?:self|viewController|_viewController)\s*\.\s*view|self\.view)"
@@ -38,9 +39,7 @@ def patch_file(path: Path) -> bool:
         return False
 
     original = text
-
-    if IMPORT_LINE not in text:
-        text = IMPORT_LINE + "\n" + text
+    did_wrap = False
 
     # 已经注入过就不再包一层。
     if "__cczDuoView" not in text:
@@ -59,8 +58,14 @@ def patch_file(path: Path) -> bool:
             )
 
         text, count = ASSIGN_RE.subn(wrap, text, count=1)
+        did_wrap = count > 0
         if count == 0:
-            print("warning: %s 没找到 view 赋值语句，请人工检查" % path)
+            print("warning: %s 没找到 view 赋值语句，跳过" % path)
+
+    # 只有真正包裹视图的那个文件才 #import ".m"，否则多个 .mm 同时编译
+    # CCZDuoAdaptiveView.m 会产生重复实现，链接失败。
+    if did_wrap and IMPORT_LINE not in text:
+        text = IMPORT_LINE + "\n" + text
 
     if text == original:
         return False

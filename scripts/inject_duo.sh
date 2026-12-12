@@ -18,11 +18,13 @@ SRC="$ROOT/Shell/Sources"
 echo "==> iOS 原生工程目录: $IOS_DIR"
 
 # ---------- 1. 拷贝适配源码到工程 ----------
- CLASS_DIR="$IOS_DIR/Classes"
-mkdir -p "$CLASS_DIR"
-cp -f "$SRC/CCZDuoAdaptiveView.h" "$CLASS_DIR/"
-cp -f "$SRC/CCZDuoAdaptiveView.m" "$CLASS_DIR/"
-echo "==> 已拷贝 CCZDuoAdaptiveView.{h,m} 到 Classes/"
+# 直接放进 ios/ 并与 RootViewController.mm 同目录，用 #import "CCZDuoAdaptiveView.m"
+# 的方式参与编译，避免改动 pbxproj 的文件引用/编译源列表（更稳）。
+IOS_SRC_DIR="$IOS_DIR/ios"
+if [ ! -d "$IOS_SRC_DIR" ]; then IOS_SRC_DIR="$IOS_DIR"; fi
+cp -f "$SRC/CCZDuoAdaptiveView.h" "$IOS_SRC_DIR/"
+cp -f "$SRC/CCZDuoAdaptiveView.m" "$IOS_SRC_DIR/"
+echo "==> 已拷贝 CCZDuoAdaptiveView.{h,m} 到 $IOS_SRC_DIR"
 
 # ---------- 2. 关闭 JIT（必须：iOS 点图标启动 JIT 会闪退；Cocos 官方宏） ----------
 # 引擎宏定义在 libs/cocos2d-x 的 ccConfig.h / 或构建配置里；两处都尝试
