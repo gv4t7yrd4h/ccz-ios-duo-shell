@@ -90,6 +90,24 @@ jobs:
           xcodebuild -version | head -2
           test -d CocosCreator.app/Contents/Resources/cocos2d-x/tools/cocos2d-console/bin
 
+      - name: 安装 Python 2.7.18（Cocos 2.4 硬要求）
+        run: |
+          set -e
+          ARCH=$(uname -m)
+          if [ "$ARCH" = "arm64" ]; then
+            TAG="arm64-apple-darwin"
+          else
+            TAG="x86_64-apple-darwin"
+          fi
+          VER="20260109"
+          URL="https://github.com/qnox/python-2.7/releases/download/v${VER}/cpython-2.7.18%2B${VER}-${TAG}-install_only_stripped.tar.gz"
+          echo "下载 Python 2.7.18: $URL"
+          curl -fL --retry 3 -o py27.tgz "$URL"
+          mkdir -p "$PWD/.py27"
+          tar -xzf py27.tgz -C "$PWD/.py27" --strip-components=1
+          "$PWD/.py27/bin/python" --version
+          echo "$PWD/.py27/bin" >> "$GITHUB_PATH"
+
       - name: 生成 iOS Xcode 工程
         run: |
           set -e
@@ -98,9 +116,10 @@ jobs:
           chmod +x "$CREATOR"
           xattr -cr CocosCreator.app || true
 
-          # 修 Cocos 老脚本与 Python 3.x 的兼容问题
+          # 确认 Creator 调用的是 Python 2.7（Cocos 2.4 的 console 明确要求）
+          which python
+          python --version
           python3 "$PWD/scripts/patch_cocos_py.py" "$CONSOLE_TOOLS"
-          export PYTHONPATH="$PWD/scripts/pycompat${PYTHONPATH:+:$PYTHONPATH}"
 
           mkdir -p "$PWD/build"
 
