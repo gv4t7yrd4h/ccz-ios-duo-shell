@@ -49,7 +49,7 @@ jobs:
           path: CocosCreator.app
           key: cocos-creator-${{ env.CREATOR_VERSION }}-v1
 
-      - name: 下载 Cocos Creator 2.4.11
+      - name: 下载 Cocos Creator
         if: steps.creator-cache.outputs.cache-hit != 'true'
         run: |
           echo "== 下载 Cocos Creator 2.4.11（约 700MB）=="
@@ -97,10 +97,11 @@ jobs:
           echo "== 检查 Cocos console 脚本 =="
           test -d CocosCreator.app/Contents/Resources/cocos2d-x/tools/cocos2d-console/bin
 
-      - name: 修 Python 兼容并在 GUI 会话里生成 Xcode 工程
+      - name: 修 Python 兼容并通过 LaunchServices 生成 Xcode 工程
         run: |
           set -e
           CREATOR="$PWD/CocosCreator.app/Contents/MacOS/CocosCreator"
+          CREATOR_APP="$PWD/CocosCreator.app"
           CONSOLE_TOOLS="$PWD/CocosCreator.app/Contents/Resources/cocos2d-x/tools"
           chmod +x "$CREATOR"
           xattr -cr CocosCreator.app || true
@@ -108,6 +109,7 @@ jobs:
           # 双保险：直接修老脚本 + 给解释器注入兼容层
           python3 "$PWD/scripts/patch_cocos_py.py" "$CONSOLE_TOOLS"
           export PYTHONPATH="$PWD/scripts/pycompat${PYTHONPATH:+:$PYTHONPATH}"
+          launchctl setenv PYTHONPATH "$PYTHONPATH" || true
 
           # 论坛经验：jsb-link 预先存在可避开 "Creating native cocos project" 卡死
           mkdir -p "$PWD/build/jsb-link"
@@ -121,22 +123,9 @@ jobs:
             TIMEOUT_CMD=""
           fi
 
-          MANAGER=$(launchctl managername 2>/dev/null || echo unknown)
-          if [ "$MANAGER" != "Aqua" ]; then
-            echo "::error::runner 不在 Aqua GUI 会话（当前=$MANAGER），Cocos Creator 2.4 的 build worker 起不来"
-            exit 1
-          fi
-
-          RUN_UID=$(id -u)
-          RUN_USER=$(id -un)
+          # 关键改动：用 open 通过 LaunchServices 启动，让 Electron 拿到正常 GUI/TCC 上下文
           run_creator() {
-            if [ -n "$TIMEOUT_CMD" ]; then
-              $TIMEOUT_CMD sudo -n launchctl asuser "$RUN_UID" sudo -n -u "$RUN_USER" \
-                env PATH="$PATH" PYTHONPATH="$PYTHONPATH" "$CREATOR" "$@"
-            else
-              sudo -n launchctl asuser "$RUN_UID" sudo -n -u "$RUN_USER" \
-                env PATH="$PATH" PYTHONPATH="$PYTHONPATH" "$CREATOR" "$@"
-            fi
+            open -a "$CREATOR_APP" --args "$@"
           }
 
           echo "== 开始构建 iOS 原生工程（template=default，无 JIT）=="
@@ -144,6 +133,22 @@ jobs:
             --path "$PWD/game" \
             --build "platform=ios;debug=false;buildPath=$PWD/build;template=default;autoCompile=false" \
             --force --no-sandbox --disable-gpu --in-process-gpu
+
+          # Creator CLI 不一定主动退出，改成等产物出现（最多 25 分钟）
+          PROJ=""
+          for i in $(seq 1 150); do
+            PROJ=$(find build -name '*.xcodeproj' -o -name '*.xcworkspace' 2>/dev/null | head -1 || true)
+            if [ -n "$PROJ" ]; then
+              sleep 10
+              echo "Xcode 工程已出现: $PROJ"
+              break
+            fi
+            sleep 10
+          done
+          if [ -z "$PROJ" ]; then
+            echo "::error::等待 25 分钟仍未生成 Xcode 工程"
+            exit 1
+          fi
 
           echo "== 构建产物 =="
           find build -name '*.xcodeproj' -o -name '*.xcworkspace' | head -5 || true
