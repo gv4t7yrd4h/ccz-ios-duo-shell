@@ -31,7 +31,7 @@ jobs:
   # 第一段：在兼容性更好的 macOS 上用 Creator 生成 Xcode 工程
   # ============================================================
   prepare:
-    runs-on: macos-15
+    runs-on: macos-14
     timeout-minutes: 90
 
     steps:
@@ -43,7 +43,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: CocosCreator.app
-          key: cocos-creator-${{ env.CREATOR_VERSION }}-macos15-v1
+          key: cocos-creator-${{ env.CREATOR_VERSION }}-macos14-v1
 
       - name: 下载 Cocos Creator
         if: steps.creator-cache.outputs.cache-hit != 'true'
@@ -142,12 +142,12 @@ jobs:
             $TIMEOUT_CMD "$CREATOR" \
               --path "$PWD/game" \
               --build "platform=ios;debug=false;buildPath=$PWD/build;template=default;autoCompile=false" \
-              --force --no-sandbox --disable-gpu --in-process-gpu
+              --force --no-sandbox
           else
             "$CREATOR" \
               --path "$PWD/game" \
               --build "platform=ios;debug=false;buildPath=$PWD/build;template=default;autoCompile=false" \
-              --force --no-sandbox --disable-gpu --in-process-gpu
+              --force --no-sandbox
           fi
 
           echo "== 产物检查 =="
