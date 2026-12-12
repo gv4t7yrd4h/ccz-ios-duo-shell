@@ -28,6 +28,12 @@ def main() -> int:
     count = text.count(WIN_PREFIX)
     text = text.replace(WIN_PREFIX, replacement)
 
+    # 仓库里提交的是占位符版本：CI 阶段要把占位符换成真实引擎路径。
+    ph_count = text.count(PLACEHOLDER)
+    if ph_count and replacement != PLACEHOLDER:
+        text = text.replace(PLACEHOLDER, replacement)
+        count += ph_count
+
     # 兜底：如果以后换了机器生成，用正则抓任意 <盘符>:\...\tools\resources\cocos2d-x
     if count == 0:
         import re
