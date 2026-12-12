@@ -90,6 +90,14 @@ jobs:
             echo "::error::仍有未替换的引擎路径占位符"
             exit 1
           fi
+          # 引擎库是独立子工程编译的，命令行变量不会变成它的编译宏；
+          # 直接改引擎 xcconfig，关掉 WebP（游戏素材不含 webp），
+          # 绕开 Cocos 2.4 自带 libwebp.a 在 Xcode 27.2 下的 8 字节对齐问题。
+          for cfg in "$ENGINE"/cocos/platform/ios/CCModuleConfigIOS.*.xcconfig; do
+            [ -f "$cfg" ] || continue
+            sed -i '' 's/GCC_PREPROCESSOR_DEFINITIONS = /GCC_PREPROCESSOR_DEFINITIONS = CC_USE_WEBP=0 /' "$cfg"
+            echo "已关闭 WebP: $cfg"
+          done
           echo "COCOS_X_ROOT=$ENGINE" >> "$GITHUB_ENV"
 
       - name: 注入 iPhone Duo 适配层并关闭 JIT
