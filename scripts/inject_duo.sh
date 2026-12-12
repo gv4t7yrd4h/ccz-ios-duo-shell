@@ -41,17 +41,9 @@ if [ -f "$APP_PBX" ]; then
     echo "==> 已在 pbxproj 注入 CC_IOS_FORCE_DISABLE_JIT=1"
 fi
 
-# ---------- 3. AppController.mm 注入 Duo 容器 ----------
-APPCTRL=$(find "$IOS_DIR" -name 'AppController.mm' | head -1)
-if [ -z "$APPCTRL" ]; then
-    echo "!! 未找到 AppController.mm，跳过注入（请手动套用 CCZDuoAdaptiveView）"
-else
-    # import 头文件
-    grep -q 'CCZDuoAdaptiveView.h' "$APPCTRL" || \
-    sed -i '' '1i\
-#import "CCZDuoAdaptiveView.h"' "$APPCTRL" 2>/dev/null || \
-    sed -i '1i#import "CCZDuoAdaptiveView.h"' "$APPCTRL"
-    echo "==> 已给 AppController.mm 加 import；具体容器挂载见 README「手动注入」段"
-fi
+# ---------- 3. 把 EAGLView 真正挂进 Duo 容器 ----------
+# 老版本脚本只加 import，不会实际重排；这里用幂等 Python 补丁改 AppController /
+# RootViewController 里的 view 赋值，展开/折叠时会走 CCZDuoAdaptiveView.layoutSubviews。
+python3 "$ROOT/scripts/inject_duo_patch.py" "$IOS_DIR"
 
 echo "==> inject_duo.sh 完成"

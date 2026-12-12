@@ -79,15 +79,50 @@ jobs:
           PY
 
       # ============ 第三步：备菜 —— Cocos 命令行生成 Xcode 工程 ============
-      - name: 备菜：Cocos 生成 iOS Xcode 工程
+      - name: 诊断 GUI / Python 环境
         run: |
+          echo "launchctl manager: $(launchctl managername 2>/dev/null || echo unknown)"
+          echo "user: $(id -un) uid: $(id -u)"
+          python3 --version
+          echo "== 检查 Cocos console 脚本 =="
+          test -d CocosCreator.app/Contents/Resources/cocos2d-x/tools/cocos2d-console/bin
+
+      - name: 修 Python 兼容并在 GUI 会话里生成 Xcode 工程
+        run: |
+          set -e
           CREATOR="$PWD/CocosCreator.app/Contents/MacOS/CocosCreator"
+          CONSOLE_TOOLS="$PWD/CocosCreator.app/Contents/Resources/cocos2d-x/tools"
           chmod +x "$CREATOR"
-          "$CREATOR" --version || true
-          echo "== 开始构建 iOS 原生工程 =="
-          "$CREATOR" --path "$PWD/game" --build "platform=ios;debug=false;buildPath=$PWD/build" --force
+          xattr -cr CocosCreator.app || true
+
+          # 双保险：直接修老脚本 + 给解释器注入兼容层
+          python3 "$PWD/scripts/patch_cocos_py.py" "$CONSOLE_TOOLS"
+          export PYTHONPATH="$PWD/scripts/pycompat${PYTHONPATH:+:$PYTHONPATH}"
+
+          # 论坛经验：jsb-link 预先存在可避开 "Creating native cocos project" 卡死
+          mkdir -p "$PWD/build/jsb-link"
+
+          MANAGER=$(launchctl managername 2>/dev/null || echo unknown)
+          if [ "$MANAGER" != "Aqua" ]; then
+            echo "::error::runner 不在 Aqua GUI 会话（当前=$MANAGER），Cocos Creator 2.4 的 build worker 起不来"
+            exit 1
+          fi
+
+          RUN_UID=$(id -u)
+          RUN_USER=$(id -un)
+          run_creator() {
+            sudo -n launchctl asuser "$RUN_UID" sudo -n -u "$RUN_USER" \
+              env PATH="$PATH" PYTHONPATH="$PYTHONPATH" "$CREATOR" "$@"
+          }
+
+          echo "== 开始构建 iOS 原生工程（template=default，无 JIT）=="
+          run_creator \
+            --path "$PWD/game" \
+            --build "platform=ios;debug=false;buildPath=$PWD/build;template=default;autoCompile=false" \
+            --force --no-sandbox --disable-gpu --in-process-gpu
+
           echo "== 构建产物 =="
-          find build -name '*.xcodeproj' -o -name '*.xcworkspace' | head -5
+          find build -name '*.xcodeproj' -o -name '*.xcworkspace' | head -5 || true
 
       - name: 定位 Xcode 工程
         id: locate
@@ -103,7 +138,7 @@ jobs:
       # ============ 第四步：注入 Duo 适配 ============
       - name: 注入 iPhone Duo 适配层并关闭 JIT
         run: |
-          IOS_DIR=$(dirname "$(dirname "${{ steps.locate.outputs.project }}")")
+          IOS_DIR=$(dirname "${{ steps.locate.outputs.project }}")
           bash scripts/inject_duo.sh "$IOS_DIR"
           IPLIST="$IOS_DIR/Resources/Info.plist"
           [ -f "$IPLIST" ] && bash scripts/patch_info_plist.sh "$IPLIST" || true
