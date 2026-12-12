@@ -1,19 +1,7 @@
-# native/ — 放 Cocos iOS 原生工程
+# native/ — 已废弃
 
-此目录需放入用 **Cocos Creator 2.4.11** 对 `cereschen/ccz-remake` 执行「构建发布 → iOS」后生成的原生工程。
+现在不需要手动放原生工程了。
 
-期望结构：
-```
-native/
-└── proj.ios_mac/
-    ├── Runtime.xcodeproj/        (或 .xcworkspace)
-    ├── Classes/                  (AppController.mm 等)
-    ├── Resources/                (启动图等)
-    └── ... Cocos 引擎目录
-```
+CI 会在云端自动下载 Cocos Creator、拉取 `ccz-remake`、生成 iOS Xcode 工程，然后注入适配并编译 IPA。
 
-CI 的 `locate` 步骤会在此目录下递归找 `*.xcodeproj` / `*.xcworkspace`。
-
-**为什么需要这一步**：Cocos Creator 2.4 不预装于 GitHub runner，且 iOS 原生工程必须由 Creator 生成（`--build platform=ios` 也依赖 GUI 会话）。所以采用「本机生成一次 → 提交 → 之后全云端」的模式。
-
-生成方法见 `docs/SETUP.md` 第 2 节。
+保留这个目录只是为了兼容旧结构；可以留空。
