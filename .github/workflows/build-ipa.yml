@@ -19,8 +19,9 @@ on:
     tags: ['v*']
 
 env:
-  CREATOR_VERSION: "2.4.11"
-  CREATOR_URL: "https://download.cocos.com/CocosCreator/v2.4.11/CocosCreator_v2.4.11-rc.2_20220922_mac.zip"
+  # 2.4.15 是 2.x 最后维护版，修掉了 2.4.11 在 macOS 上「Creating native cocos project」卡死的问题
+  CREATOR_VERSION: "2.4.15"
+  CREATOR_URL: "https://download.cocos.com/CocosCreator/v2.4.15/CocosCreator_v2.4.15_20250328_mac.zip"
   CCZ_REPO: "https://github.com/cereschen/ccz-remake.git"
 
 jobs:
@@ -63,19 +64,28 @@ jobs:
           git clone --depth 1 "$CCZ_REPO" game
           echo "游戏文件数: $(find game -type f | wc -l)"
 
-      - name: 改配置（关 JIT + 设 Bundle ID）
+      - name: 改配置（关 JIT + 设 Bundle ID + 对齐 Creator 版本）
         env:
           BUNDLE_ID: ${{ inputs.bundle_id || 'com.yourname.cczduo' }}
+          CREATOR_VERSION: ${{ env.CREATOR_VERSION }}
         run: |
           python3 - <<'PY'
           import json, os
           bid = os.environ['BUNDLE_ID']
+          ver = os.environ['CREATOR_VERSION']
+
           p = 'game/settings/builder.json'
           d = json.load(open(p, encoding='utf-8'))
           d['ios']['packageName'] = bid
           d['ios']['ios_enable_jit'] = False
           json.dump(d, open(p,'w',encoding='utf-8'), ensure_ascii=False, indent=2)
           print('builder.json 已设: packageName=%s, ios_enable_jit=false' % bid)
+
+          p2 = 'game/settings/project.json'
+          d2 = json.load(open(p2, encoding='utf-8'))
+          d2['version'] = ver
+          json.dump(d2, open(p2,'w',encoding='utf-8'), ensure_ascii=False, indent=2)
+          print('project.json 已对齐版本: %s' % ver)
           PY
 
       # ============ 第三步：备菜 —— Cocos 命令行生成 Xcode 工程 ============
@@ -102,6 +112,15 @@ jobs:
           # 论坛经验：jsb-link 预先存在可避开 "Creating native cocos project" 卡死
           mkdir -p "$PWD/build/jsb-link"
 
+          # 最多等 30 分钟，别再无限卡住
+          if command -v gtimeout >/dev/null 2>&1; then
+            TIMEOUT_CMD="gtimeout 1800"
+          elif command -v timeout >/dev/null 2>&1; then
+            TIMEOUT_CMD="timeout 1800"
+          else
+            TIMEOUT_CMD=""
+          fi
+
           MANAGER=$(launchctl managername 2>/dev/null || echo unknown)
           if [ "$MANAGER" != "Aqua" ]; then
             echo "::error::runner 不在 Aqua GUI 会话（当前=$MANAGER），Cocos Creator 2.4 的 build worker 起不来"
@@ -111,8 +130,13 @@ jobs:
           RUN_UID=$(id -u)
           RUN_USER=$(id -un)
           run_creator() {
-            sudo -n launchctl asuser "$RUN_UID" sudo -n -u "$RUN_USER" \
-              env PATH="$PATH" PYTHONPATH="$PYTHONPATH" "$CREATOR" "$@"
+            if [ -n "$TIMEOUT_CMD" ]; then
+              $TIMEOUT_CMD sudo -n launchctl asuser "$RUN_UID" sudo -n -u "$RUN_USER" \
+                env PATH="$PATH" PYTHONPATH="$PYTHONPATH" "$CREATOR" "$@"
+            else
+              sudo -n launchctl asuser "$RUN_UID" sudo -n -u "$RUN_USER" \
+                env PATH="$PATH" PYTHONPATH="$PYTHONPATH" "$CREATOR" "$@"
+            fi
           }
 
           echo "== 开始构建 iOS 原生工程（template=default，无 JIT）=="

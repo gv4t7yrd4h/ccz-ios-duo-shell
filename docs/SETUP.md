@@ -4,7 +4,7 @@
 
 什么都不用配。触发 GitHub Actions 后，流水线会自动：
 
-1. 下载 Cocos Creator 2.4.11
+1. 下载 Cocos Creator 2.4.15（兼容 2.4.11 工程）
 2. 拉取 `cereschen/ccz-remake`
 3. 关闭 iOS JIT
 4. 生成 Xcode 工程

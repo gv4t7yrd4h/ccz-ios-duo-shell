@@ -24,7 +24,7 @@
 CI 会自己完成：
 
 1. 用 `xcode-27` runner（Xcode 27.2 + iOS 27.2 SDK）
-2. 下载 Cocos Creator 2.4.11
+2. 下载 Cocos Creator 2.4.15（2.x 最后维护版，修掉 2.4.11 的构建卡死）
 3. 拉取 `ccz-remake`
 4. 关掉 `ios_enable_jit`
 5. 在 GUI 会话里生成 iOS Xcode 工程
