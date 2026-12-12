@@ -144,8 +144,10 @@ jobs:
           set -e
           PROJ="$NATIVE_DIR/ccz.xcodeproj"
           SCHEME=$(find "$NATIVE_DIR/ccz.xcodeproj/xcshareddata/xcschemes" -name '*.xcscheme' 2>/dev/null | head -1 | xargs basename 2>/dev/null | sed 's/.xcscheme//' || true)
-          SCHEME="${SCHEME:-ccz}"
+          SCHEME="${SCHEME:-ccz-mobile}"
           echo "scheme=$SCHEME"
+          echo "== 可用 schemes =="
+          xcodebuild -project "$PROJ" -list || true
           if [ "${{ steps.sign.outputs.has_sign }}" = "true" ]; then
             xcodebuild -project "$PROJ" -scheme "$SCHEME" -configuration Release \
               -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/ccz.xcarchive" \
