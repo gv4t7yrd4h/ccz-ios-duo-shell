@@ -9,9 +9,13 @@ command -v PlistBuddy >/dev/null 2>&1 || true
 PB="/usr/libexec/PlistBuddy"
 
 set_key() {
-    local key="$1" type="$2" value="$3"
+    local key="$1" type="$2" value="${3:-}"
     $PB -c "Delete :$key" "$PLIST" >/dev/null 2>&1 || true
-    $PB -c "Add :$key $type $value" "$PLIST"
+    if [ -n "$value" ]; then
+        $PB -c "Add :$key $type $value" "$PLIST"
+    else
+        $PB -c "Add :$key $type" "$PLIST"
+    fi
 }
 
 set_key "UILaunchScreen" dict
