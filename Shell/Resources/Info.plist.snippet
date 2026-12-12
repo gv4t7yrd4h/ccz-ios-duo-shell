@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  需要合并进 Cocos 生成的 Info.plist 的键（iPhone Duo + 全屏 + 无 JIT 相关）。
+  用 scripts/patch_info_plist.sh 自动合并，或手工添加。
+-->
+<dict>
+    <!-- 声明启动屏：避免 iPhone 以旧尺寸兼容模式运行（小窗留黑边）-->
+    <key>UILaunchScreen</key>
+    <dict/>
+
+    <!-- 只允许横屏：曹操传设计分辨率 1280x800 横屏 -->
+    <key>UISupportedInterfaceOrientations</key>
+    <array>
+        <string>UIInterfaceOrientationLandscapeLeft</string>
+        <string>UIInterfaceOrientationLandscapeRight</string>
+    </array>
+    <key>UISupportedInterfaceOrientations~ipad</key>
+    <array>
+        <string>UIInterfaceOrientationLandscapeLeft</string>
+        <string>UIInterfaceOrientationLandscapeRight</string>
+    </array>
+
+    <!-- 独占全屏 + 游戏类目：开启 iOS Game Mode；避免系统缩放 -->
+    <key>UIRequiresFullScreen</key>
+    <true/>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.role-playing-games</string>
+    <key>LSSupportsGameMode</key>
+    <true/>
+
+    <!-- 状态栏隐藏（游戏自有 HUD）-->
+    <key>UIStatusBarHidden</key>
+    <true/>
+    <key>UIViewControllerBasedStatusBarAppearance</key>
+    <false/>
+
+    <!-- 120Hz：ProMotion（战棋 UI 更跟手）-->
+    <key>CADisableMinimumFrameDurationOnPhone</key>
+    <true/>
+
+    <!-- 文件共享：便于把内容文件（ccz-remake 资源）拖进 App -->
+    <key>UIFileSharingEnabled</key>
+    <true/>
+    <key>LSSupportsOpeningDocumentsInPlace</key>
+    <true/>
+
+    <!-- 免出口合规问答 -->
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
+
+    <!-- 最低系统：iPhone Duo 需 iOS 27.1+；此处按 27.1 定位以覆盖 Duo -->
+    <key>MinimumOSVersion</key>
+    <string>27.1</string>
+</dict>
