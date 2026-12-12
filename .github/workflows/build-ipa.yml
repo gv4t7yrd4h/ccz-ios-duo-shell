@@ -97,61 +97,54 @@ jobs:
           echo "== 检查 Cocos console 脚本 =="
           test -d CocosCreator.app/Contents/Resources/cocos2d-x/tools/cocos2d-console/bin
 
-      - name: 修 Python 兼容并通过 LaunchServices 生成 Xcode 工程
+      - name: 修 Python 兼容并预置模板后生成 Xcode 工程
         run: |
           set -e
           CREATOR="$PWD/CocosCreator.app/Contents/MacOS/CocosCreator"
-          CREATOR_APP="$PWD/CocosCreator.app"
           CONSOLE_TOOLS="$PWD/CocosCreator.app/Contents/Resources/cocos2d-x/tools"
+          TEMPLATE="$PWD/CocosCreator.app/Contents/Resources/cocos2d-x/templates/js-template-default"
           chmod +x "$CREATOR"
           xattr -cr CocosCreator.app || true
 
           # 双保险：直接修老脚本 + 给解释器注入兼容层
           python3 "$PWD/scripts/patch_cocos_py.py" "$CONSOLE_TOOLS"
           export PYTHONPATH="$PWD/scripts/pycompat${PYTHONPATH:+:$PYTHONPATH}"
-          launchctl setenv PYTHONPATH "$PYTHONPATH" || true
 
-          # 论坛经验：jsb-link 预先存在可避开 "Creating native cocos project" 卡死
+          # 关键改动：先把 Creator 自带的 iOS 模板铺好，绕开它自己创建原生工程时卡死
+          rm -rf "$PWD/build/jsb-link"
           mkdir -p "$PWD/build/jsb-link"
+          cp -R "$TEMPLATE/." "$PWD/build/jsb-link/"
+          echo "== 已预置 iOS 模板 =="
+          find "$PWD/build/jsb-link" -name '*.xcodeproj' | head -3
 
-          # 最多等 30 分钟，别再无限卡住
+          # 最多等 25 分钟，别再无限卡住
           if command -v gtimeout >/dev/null 2>&1; then
-            TIMEOUT_CMD="gtimeout 1800"
+            TIMEOUT_CMD="gtimeout 1500"
           elif command -v timeout >/dev/null 2>&1; then
-            TIMEOUT_CMD="timeout 1800"
+            TIMEOUT_CMD="timeout 1500"
           else
             TIMEOUT_CMD=""
           fi
 
-          # 关键改动：用 open 通过 LaunchServices 启动，让 Electron 拿到正常 GUI/TCC 上下文
-          run_creator() {
-            open -a "$CREATOR_APP" --args "$@"
-          }
-
           echo "== 开始构建 iOS 原生工程（template=default，无 JIT）=="
-          run_creator \
-            --path "$PWD/game" \
-            --build "platform=ios;debug=false;buildPath=$PWD/build;template=default;autoCompile=false" \
-            --force --no-sandbox --disable-gpu --in-process-gpu
-
-          # Creator CLI 不一定主动退出，改成等产物出现（最多 25 分钟）
-          PROJ=""
-          for i in $(seq 1 150); do
-            PROJ=$(find build -name '*.xcodeproj' -o -name '*.xcworkspace' 2>/dev/null | head -1 || true)
-            if [ -n "$PROJ" ]; then
-              sleep 10
-              echo "Xcode 工程已出现: $PROJ"
-              break
-            fi
-            sleep 10
-          done
-          if [ -z "$PROJ" ]; then
-            echo "::error::等待 25 分钟仍未生成 Xcode 工程"
-            exit 1
+          if [ -n "$TIMEOUT_CMD" ]; then
+            $TIMEOUT_CMD "$CREATOR" \
+              --path "$PWD/game" \
+              --build "platform=ios;debug=false;buildPath=$PWD/build;template=default;autoCompile=false" \
+              --force --no-sandbox --disable-gpu --in-process-gpu
+          else
+            "$CREATOR" \
+              --path "$PWD/game" \
+              --build "platform=ios;debug=false;buildPath=$PWD/build;template=default;autoCompile=false" \
+              --force --no-sandbox --disable-gpu --in-process-gpu
           fi
 
           echo "== 构建产物 =="
           find build -name '*.xcodeproj' -o -name '*.xcworkspace' | head -5 || true
+          if [ ! -d build/jsb-link/assets ]; then
+            echo "::error::Cocos 未写出 assets，构建不完整"
+            exit 1
+          fi
 
       - name: 定位 Xcode 工程
         id: locate
