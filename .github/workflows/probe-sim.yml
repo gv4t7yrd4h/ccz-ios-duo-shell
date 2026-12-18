@@ -1,0 +1,25 @@
+name: 探测模拟器自测环境
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - name: 环境探测
+        run: |
+          set +e
+          echo "=== ARCH ==="
+          uname -m
+          echo "=== XCODE ==="
+          ls -d /Applications/Xcode*.app 2>/dev/null
+          xcodebuild -version 2>&1 | head -5
+          echo "=== SIM RUNTIMES ==="
+          xcrun simctl list runtimes 2>&1
+          echo "=== SIM DEVICES (available) ==="
+          xcrun simctl list devices available 2>&1 | head -80
+          echo "=== ENGINE CACHE CHECK ==="
+          ls -d "$PWD/CocosCreator.app" 2>/dev/null && echo "engine cached" || echo "no engine cache"
+          find "$PWD" -maxdepth 3 -type d -name cocos2d-x 2>/dev/null | head
