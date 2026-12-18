@@ -1,3 +1,65 @@
+
+// ===== __CCZ_DIAG__ 屏幕诊断层（排障用）=====
+(function () {
+    if (window.__CCZ_DIAG__) return;
+    window.__CCZ_DIAG__ = true;
+    window.__cczLog = [];
+    window.__cczFrames = 0;
+    function fmt(v) {
+        try {
+            if (v && v.stack) return String(v.message || v) + ' @ ' + String(v.stack).split('\n')[1];
+        } catch (e) {}
+        return String(v);
+    }
+    function rec(tag, args) {
+        try {
+            var s = tag + ':' + Array.prototype.slice.call(args).map(fmt).join(' ');
+            window.__cczLog.push(s.slice(0, 180));
+            if (window.__cczLog.length > 20) window.__cczLog.shift();
+        } catch (e) {}
+    }
+    var _oe = window.onerror;
+    window.onerror = function (msg, src, line, col, err) {
+        rec('ONERROR[' + line + ':' + col + ']', [msg, err || '']);
+        if (_oe) try { return _oe.apply(this, arguments); } catch (e) {}
+    };
+    ['error', 'warn'].forEach(function (lv) {
+        var orig = console[lv] ? console[lv].bind(console) : function () {};
+        console[lv] = function () { rec(lv.toUpperCase(), arguments); return orig.apply(null, arguments); };
+    });
+    window.__cczTick = function () {
+        if (typeof cc === 'undefined' || !cc.director) return;
+        try { window.__cczFrames++; } catch (e) {}
+        var scene = cc.director.getScene();
+        var sname = scene ? scene.getName() : '(no scene)';
+        var head = 'SCENE=' + sname + ' FRAMES=' + window.__cczFrames;
+        var lines = [head].concat(window.__cczLog.slice(-9));
+        var label = window.__cczLabel;
+        if (label && label.node && label.node.parent) {
+            label.string = lines.join('\n');
+            return;
+        }
+        if (!scene) return;
+        var node = new cc.Node('__cczDiag');
+        var lb = node.addComponent(cc.Label);
+        lb.fontSize = 20;
+        lb.lineHeight = 24;
+        lb.horizontalAlign = cc.Label.HorizontalAlign.LEFT;
+        lb.verticalAlign = cc.Label.VerticalAlign.TOP;
+        lb.overflow = cc.Label.Overflow.NONE;
+        lb.string = lines.join('\n');
+        node.color = cc.color(255, 70, 70, 255);
+        node.setAnchorPoint(0, 1);
+        var sz = cc.view.getVisibleSize();
+        node.setPosition(-sz.width / 2 + 8, sz.height / 2 - 8);
+        scene.addChild(node);
+        window.__cczLabel = lb;
+    };
+    if (typeof setInterval === 'function') setInterval(window.__cczTick, 500);
+    rec('DIAG', ['layer installed']);
+})();
+// ===== /__CCZ_DIAG__ =====
+
 window.boot = function () {
     var settings = window._CCSettings;
     window._CCSettings = undefined;
