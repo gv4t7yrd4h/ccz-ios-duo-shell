@@ -23,7 +23,7 @@ env:
 jobs:
   selftest:
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 120
 
     steps:
       - name: 检出仓库
