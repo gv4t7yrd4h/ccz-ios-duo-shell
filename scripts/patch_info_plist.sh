@@ -37,10 +37,14 @@ $PB -c "Delete :UIApplicationSceneManifest" "$PLIST" >/dev/null 2>&1 || true
 $PB -c "Add :UIApplicationSceneManifest dict" "$PLIST"
 $PB -c "Add :UIApplicationSceneManifest:UIApplicationSupportsMultipleScenes bool false" "$PLIST"
 $PB -c "Add :UIApplicationSceneManifest:UISceneConfigurations dict" "$PLIST"
-$PB -c "Add :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication dict" "$PLIST"
-$PB -c "Add :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:UISceneConfigurationName string Default Configuration" "$PLIST"
-$PB -c "Add :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:UISceneDelegateClassName string CCZSceneDelegate" "$PLIST"
-echo "==> 已写入 UIApplicationSceneManifest（CCZSceneDelegate）"
+# 关键：UIWindowSceneSessionRoleApplication 必须是 array，配置字典是数组第 0 项。
+# 写成 dict 会让 UIKit 在解析时对字典调用 firstObject 崩溃：
+#   -[__NSDictionaryM firstObject]: unrecognized selector sent to instance
+$PB -c "Add :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication array" "$PLIST"
+$PB -c "Add :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0 dict" "$PLIST"
+$PB -c "Add :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneConfigurationName string Default Configuration" "$PLIST"
+$PB -c "Add :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:0:UISceneDelegateClassName string CCZSceneDelegate" "$PLIST"
+echo "==> 已写入 UIApplicationSceneManifest（array[0] / CCZSceneDelegate）"
 
 $PB -c "Delete :UISupportedInterfaceOrientations" "$PLIST" >/dev/null 2>&1 || true
 $PB -c "Add :UISupportedInterfaceOrientations array" "$PLIST"
