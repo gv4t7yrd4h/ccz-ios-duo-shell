@@ -1,0 +1,186 @@
+name: 曹操传 iPhone Duo 模拟器自测（自动截图+抓日志）
+
+# 目标：不依赖用户真机签名，CI 自己启动 iPhone Duo 模拟器，把游戏跑起来，
+#       自动截图 + 拉取沙盒诊断日志，产出 artifact 供离线分析全屏/触摸问题。
+# 只用于诊断，不产出交付 IPA。
+
+on:
+  workflow_dispatch:
+    inputs:
+      device_runtime:
+        description: '模拟器 runtime'
+        required: true
+        default: 'iOS-27-2'
+        type: choice
+        options: ['iOS-27-2', 'iOS-27-2-iPhone19-4', 'iOS-27-1']
+
+env:
+  CREATOR_VERSION: "2.4.11"
+  CREATOR_URL: "https://download.cocos.com/CocosCreator/v2.4.11/CocosCreator-v2.4.11-mac-20230104.zip"
+  NATIVE_DIR: "native/jsb-link/frameworks/runtime-src/proj.ios_mac"
+  BUNDLE_ID: "com.yourname.cczduo"
+
+jobs:
+  selftest:
+    runs-on: xcode-27
+    timeout-minutes: 90
+
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 选择 Xcode 27.2
+        run: |
+          set -e
+          if [ -d /Applications/Xcode_27.2.app ]; then
+            sudo xcode-select -s /Applications/Xcode_27.2.app
+          fi
+          xcodebuild -version
+
+      - name: 缓存 cocos2d-x 引擎源码
+        id: engine-cache
+        uses: actions/cache@v4
+        with:
+          path: CocosCreator.app
+          key: cocos-creator-${{ env.CREATOR_VERSION }}-mac-engine-v1
+
+      - name: 下载 Cocos Creator（仅引擎源码）
+        if: steps.engine-cache.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          curl -fL --retry 3 -o cocos.zip "$CREATOR_URL"
+          unzip -q cocos.zip
+          xattr -cr CocosCreator.app || true
+          test -d CocosCreator.app
+
+      - name: 定位引擎 + 替换工程路径 + 关 WebP
+        run: |
+          set -e
+          ENGINE=$(find "$PWD/CocosCreator.app" -type d -name 'cocos2d-x' | head -1)
+          test -n "$ENGINE"
+          echo "引擎: $ENGINE"
+          python3 scripts/relocate_engine.py "$NATIVE_DIR/ccz.xcodeproj/project.pbxproj" "$ENGINE"
+          python3 scripts/patch_xcconfig.py "$NATIVE_DIR" "$ENGINE"
+          for cfg in "$ENGINE"/cocos/platform/ios/CCModuleConfigIOS.*.xcconfig; do
+            [ -f "$cfg" ] || continue
+            sed -i '' 's/GCC_PREPROCESSOR_DEFINITIONS = /GCC_PREPROCESSOR_DEFINITIONS = CC_USE_WEBP=0 /' "$cfg"
+          done
+          echo "COCOS_X_ROOT=$ENGINE" >> "$GITHUB_ENV"
+
+      - name: 注入 Duo/Scene/诊断HUD 适配
+        run: |
+          set -e
+          bash scripts/inject_duo.sh "$NATIVE_DIR"
+          IPLIST="$NATIVE_DIR/ios/Info.plist"
+          bash scripts/patch_info_plist.sh "$IPLIST"
+          # 诊断 HUD（仅自测构建注入）
+          python3 scripts/inject_debug.py "$NATIVE_DIR"
+          # 把 CCZDebugHUD.mm 加入 PBXSourcesBuildPhase（用 #import 内联，不改编译源列表）
+          grep -q 'CCZDebugHUD' "$NATIVE_DIR/ios/AppController.mm" || {
+            echo "::error::HUD 未注入 AppController"
+            exit 1
+          }
+          echo "适配注入完成"
+
+      - name: 构建 iOS Simulator 版本
+        run: |
+          set -e
+          PROJ="$NATIVE_DIR/ccz.xcodeproj"
+          SCHEME=$(find "$NATIVE_DIR/ccz.xcodeproj/xcshareddata/xcschemes" -name '*.xcscheme' 2>/dev/null | head -1 | xargs basename 2>/dev/null | sed 's/.xcscheme//' || true)
+          SCHEME="${SCHEME:-ccz-mobile}"
+          echo "scheme=$SCHEME"
+          xcodebuild -project "$PROJ" -scheme "$SCHEME" -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/derived" \
+            CODE_SIGNING_ALLOWED=NO \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0 CC_USE_WEBP=0 \
+            CC_IOS_FORCE_DISABLE_JIT=1 \
+            build 2>&1 | tee "$RUNNER_TEMP/build.log"
+          APP=$(find "$RUNNER_TEMP/derived/Build/Products" -name 'ccz-mobile.app' -type d | head -1)
+          test -n "$APP"
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          echo "构建产物: $APP"
+
+      - name: 启动 iPhone Duo 模拟器并安装
+        run: |
+          set -e
+          RUNTIME="${{ inputs.device_runtime }}"
+          # 找 iPhone Duo 设备；找不到则建一个
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+import json,sys
+d=json.load(sys.stdin)
+rt='com.apple.CoreSimulator.SimRuntime.iOS-'"$RUNTIME"''
+target=None
+for k,v in d['devices'].items():
+    if rt in k:
+        for dev in v:
+            if 'Duo' in dev['name'] and dev['isAvailable']:
+                target=dev['udid']; break
+    if target: break
+if not target:
+    for k,v in d['devices'].items():
+        if rt in k:
+            for dev in v:
+                if 'iPhone' in dev['name'] and dev['isAvailable']:
+                    target=dev['udid']; break
+    if target: break
+print(target or '')
+")
+          echo "UDID=$UDID"
+          test -n "$UDID"
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          echo "安装完成"
+
+      - name: 运行并抓系统日志
+        run: |
+          set -e
+          RUNTIME="${{ inputs.device_runtime }}"
+          # 后台抓 syslog，过滤诊断 tag
+          (xcrun simctl spawn "$SIM_UDID" log stream --style compact --level debug \
+            > "$RUNNER_TEMP/syslog.txt" 2>&1 &) || true
+          xcrun simctl launch "$SIM_UDID" "$BUNDLE_ID" || true
+          echo "已启动，等待游戏进入菜单..."
+          sleep 20
+          echo "== 系统日志中诊断行 =="
+          grep -E 'CCZHUD|CCZScene' "$RUNNER_TEMP/syslog.txt" | tail -80 || true
+
+      - name: 截图（进入菜单后）
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/shots"
+          xcrun simctl io "$SIM_UDID" screenshot "$RUNNER_TEMP/shots/01-menu.png"
+          # 再等一会截第二张（确认稳定态）
+          sleep 8
+          xcrun simctl io "$SIM_UDID" screenshot "$RUNNER_TEMP/shots/02-later.png"
+          ls -lh "$RUNNER_TEMP/shots/"
+
+      - name: 拉取沙盒诊断日志
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/diag"
+          CONT=$(xcrun simctl get_app_container "$SIM_UDID" "$BUNDLE_ID" data 2>/dev/null || true)
+          echo "container=$CONT"
+          if [ -n "$CONT" ]; then
+            find "$CONT" -name 'ccz_debug.log' -exec cp {} "$RUNNER_TEMP/diag/ccz_debug.log" \; 2>/dev/null || true
+          fi
+          if [ -f "$RUNNER_TEMP/diag/ccz_debug.log" ]; then
+            echo "== 沙盒诊断日志 =="
+            cat "$RUNNER_TEMP/diag/ccz_debug.log"
+          else
+            echo "::warning::未找到沙盒 ccz_debug.log（HUD 可能未安装成功）"
+          fi
+          cp "$RUNNER_TEMP/syslog.txt" "$RUNNER_TEMP/diag/syslog.txt" 2>/dev/null || true
+
+      - name: 上传自测结果
+        uses: actions/upload-artifact@v4
+        with:
+          name: 曹操传自测-截图与日志
+          path: |
+            ${{ runner.temp }}/shots/*.png
+            ${{ runner.temp }}/diag/*
+            ${{ runner.temp }}/build.log
+          if-no-files-found: warn
+          retention-days: 30
