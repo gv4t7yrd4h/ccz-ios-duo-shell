@@ -54,6 +54,10 @@
             NSLog(@"[CCZScene] 请求横屏失败: %@", error);
         }];
         [UIViewController attemptRotationToDeviceOrientation];
+        // 注意：不要补发 UIApplicationDidChangeStatusBarOrientationNotification。
+        // Cocos 引擎收到该通知会用 [UIScreen mainScreen].bounds（iOS 8+ 恒为竖屏值）
+        // 覆盖 _viewSize，把已正确的横屏尺寸改回竖屏。AppController 启动时已用横屏
+        // 尺寸初始化引擎，iOS 27 Scene 下该通知本就不触发，保持横屏尺寸即可。
     }
 }
 

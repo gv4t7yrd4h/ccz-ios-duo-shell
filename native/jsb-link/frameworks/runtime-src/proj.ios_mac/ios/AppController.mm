@@ -52,11 +52,17 @@ Application* app = nullptr;
     [[SDKWrapper getInstance] application:application didFinishLaunchingWithOptions:launchOptions];
     // Add the view controller's view to the window and display.
     float scale = [[UIScreen mainScreen] scale];
-    CGRect bounds = [[UIScreen mainScreen] bounds];
+    CGRect screenBounds = [[UIScreen mainScreen] bounds];
+    // 游戏是横屏 1280x800。[UIScreen mainScreen].bounds 在 iOS 8+ 永远是竖屏值，
+    // 且 iOS 27 Scene 生命周期下引擎的旋转通知不可靠，所以这里从启动就直接用
+    // 横屏尺寸（交换宽高）初始化 Cocos，保证引擎渲染尺寸/触摸换算从一开始就是横屏。
+    CGFloat w = MAX(screenBounds.size.width, screenBounds.size.height);
+    CGFloat h = MIN(screenBounds.size.width, screenBounds.size.height);
+    CGRect bounds = CGRectMake(0, 0, w, h);
     window = [[UIWindow alloc] initWithFrame: bounds];
-    
-    // cocos2d application instance
-    app = new AppDelegate(bounds.size.width * scale, bounds.size.height * scale);
+
+    // cocos2d application instance（横屏尺寸）
+    app = new AppDelegate(w * scale, h * scale);
     app->setMultitouch(true);
     
     // Use RootViewController to manage CCEAGLView
