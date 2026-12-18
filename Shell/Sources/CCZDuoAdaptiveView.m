@@ -58,11 +58,12 @@
     CGFloat w = nb.size.width, h = nb.size.height;
     CGFloat aspect = MAX(w, h) / MIN(w, h);
     BOOL phone = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
-    BOOL narrow = aspect < (16.0f / 9.0f) - 0.01f;
-    self.trueFullscreen = phone && narrow;
+    // 游戏是横屏 16:10。iPhone 各种屏幕比例（含 Duo 内外屏）都不是 16:10，
+    // letterbox 会在上下/左右留黑边。手机上统一铺满可用区域，保证全屏显示。
+    self.trueFullscreen = phone;
     self.decidedFullscreen = YES;
     if (self.debugLog) {
-        NSLog(@"[CCZDuo] 屏幕原生 %@ 比 %.3f 手机=%d → 真全屏=%d",
+        NSLog(@"[CCZDuo] 屏幕原生 %@ 比 %.3f 手机=%d → 铺满=%d",
               NSStringFromCGSize(nb.size), aspect, phone, self.trueFullscreen);
     }
     return self.trueFullscreen;

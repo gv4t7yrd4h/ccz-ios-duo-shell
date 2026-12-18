@@ -34,6 +34,16 @@
     self.window = appWindow;
     [appWindow makeKeyAndVisible];
 
+    // 游戏是横屏（1280x800）。iOS 16+ 采用 Scene 生命周期后，启动方向由
+    // windowScene 的 geometry 决定，AppDelegate 的旋转设置不再生效。
+    // 这里显式请求横屏，避免竖屏下游戏被 letterbox 成中间一条。
+    if (@available(iOS 16.0, *)) {
+        UIWindowSceneGeometryPreferencesIOS *prefs = [[UIWindowSceneGeometryPreferencesIOS alloc]
+            initWithInterfaceOrientations:UIInterfaceOrientationMaskLandscape];
+        [windowScene requestGeometryUpdateWithPreferences:prefs errorHandler:^(NSError * _Nonnull error) {
+            NSLog(@"[CCZScene] 请求横屏失败: %@", error);
+        }];
+    }
     NSLog(@"[CCZScene] scene 已连接，window=%@ scene=%@", appWindow, windowScene);
 }
 

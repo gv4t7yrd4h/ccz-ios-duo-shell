@@ -69,7 +69,8 @@ return self;
 // For ios6, use supportedInterfaceOrientations & shouldAutorotate instead
 #ifdef __IPHONE_6_0
 - (NSUInteger) supportedInterfaceOrientations{
-    return UIInterfaceOrientationMaskAll;
+    // 游戏设计分辨率为横屏 1280x800，只允许横屏，避免竖屏下被压成中间一条。
+    return UIInterfaceOrientationMaskLandscape;
 }
 #endif
 
