@@ -34,17 +34,27 @@
     self.window = appWindow;
     [appWindow makeKeyAndVisible];
 
-    // 游戏是横屏（1280x800）。iOS 16+ 采用 Scene 生命周期后，启动方向由
-    // windowScene 的 geometry 决定，AppDelegate 的旋转设置不再生效。
-    // 这里显式请求横屏，避免竖屏下游戏被 letterbox 成中间一条。
+    // 游戏是横屏（1280x800）。iOS 16+ Scene 生命周期下，启动方向由 windowScene
+    // geometry 决定，AppDelegate 的旋转设置不再生效。延迟到下一轮 runloop 再请求，
+    // 确保 rootViewController 已挂载，否则请求会被系统忽略。
+    [self performSelector:@selector(forceLandscapeForScene:) withObject:windowScene afterDelay:0.1];
+    NSLog(@"[CCZScene] scene 已连接，window=%@ scene=%@", appWindow, windowScene);
+}
+
+- (void)forceLandscapeForScene:(UIWindowScene *)windowScene API_AVAILABLE(ios(13.0)) {
     if (@available(iOS 16.0, *)) {
+        // 关键：先让根控制器重新上报支持的方向，系统才会接受 geometry 请求
+        UIViewController *rootVC = windowScene.windows.firstObject.rootViewController;
+        if (rootVC) {
+            [rootVC setNeedsUpdateOfSupportedInterfaceOrientations];
+        }
         UIWindowSceneGeometryPreferencesIOS *prefs = [[UIWindowSceneGeometryPreferencesIOS alloc]
             initWithInterfaceOrientations:UIInterfaceOrientationMaskLandscape];
         [windowScene requestGeometryUpdateWithPreferences:prefs errorHandler:^(NSError * _Nonnull error) {
             NSLog(@"[CCZScene] 请求横屏失败: %@", error);
         }];
+        [UIViewController attemptRotationToDeviceOrientation];
     }
-    NSLog(@"[CCZScene] scene 已连接，window=%@ scene=%@", appWindow, windowScene);
 }
 
 // 转发场景生命周期给 AppController，Cocos 的 onPause/onResume 依赖这些
