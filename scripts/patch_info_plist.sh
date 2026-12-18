@@ -30,6 +30,18 @@ set_key "LSSupportsOpeningDocumentsInPlace" bool true
 set_key "ITSAppUsesNonExemptEncryption" bool false
 set_key "MinimumOSVersion" string "15.0"
 
+# ---- iOS 27 UIScene 生命周期（关键：缺这个会启动即闪退）----
+# 真机崩溃栈：___UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption_block_invoke
+# 用 iOS 27 SDK 编译且未声明 Scene Manifest 的 App，会被 UIKit 在启动阶段直接断点杀死。
+$PB -c "Delete :UIApplicationSceneManifest" "$PLIST" >/dev/null 2>&1 || true
+$PB -c "Add :UIApplicationSceneManifest dict" "$PLIST"
+$PB -c "Add :UIApplicationSceneManifest:UIApplicationSupportsMultipleScenes bool false" "$PLIST"
+$PB -c "Add :UIApplicationSceneManifest:UISceneConfigurations dict" "$PLIST"
+$PB -c "Add :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication dict" "$PLIST"
+$PB -c "Add :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:UISceneConfigurationName string Default Configuration" "$PLIST"
+$PB -c "Add :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:UISceneDelegateClassName string CCZSceneDelegate" "$PLIST"
+echo "==> 已写入 UIApplicationSceneManifest（CCZSceneDelegate）"
+
 $PB -c "Delete :UISupportedInterfaceOrientations" "$PLIST" >/dev/null 2>&1 || true
 $PB -c "Add :UISupportedInterfaceOrientations array" "$PLIST"
 $PB -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationLandscapeLeft" "$PLIST"

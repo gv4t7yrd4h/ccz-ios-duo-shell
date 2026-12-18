@@ -115,6 +115,20 @@ jobs:
             echo "::error::无 JIT 宏缺失"
             exit 1
           }
+          # iOS 27 UIScene 生命周期校验（缺这个启动即闪退）
+          test -f "$NATIVE_DIR/ios/CCZSceneDelegate.m" || {
+            echo "::error::CCZSceneDelegate.m 未注入"
+            exit 1
+          }
+          grep -q '#import "CCZSceneDelegate.m"' "$NATIVE_DIR/ios/AppController.mm" || {
+            echo "::error::AppController 未内联 SceneDelegate"
+            exit 1
+          }
+          /usr/libexec/PlistBuddy -c 'Print :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleApplication:UISceneDelegateClassName' "$IPLIST" | grep -q 'CCZSceneDelegate' || {
+            echo "::error::Info.plist 缺少 Scene Manifest"
+            exit 1
+          }
+          echo "==> UIScene 生命周期适配校验通过"
 
       - name: 导入签名证书（可选）
         id: sign

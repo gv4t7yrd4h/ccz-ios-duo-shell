@@ -31,6 +31,11 @@
 #import "SDKWrapper.h"
 #import "platform/ios/CCEAGLView-ios.h"
 
+// iOS 27 UIScene 生命周期适配：把 SceneDelegate 实现直接内联编译进本文件，
+// 避免改动 pbxproj 的编译源列表（与 Duo 容器一致的注入方式）。
+// CCZSceneDelegate.m 内部会 #import "AppController.h"，此处不会造成循环定义。
+#import "CCZSceneDelegate.m"
+
 
 
 using namespace cocos2d;

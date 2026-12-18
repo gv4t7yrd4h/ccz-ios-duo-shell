@@ -26,6 +26,11 @@ cp -f "$SRC/CCZDuoAdaptiveView.h" "$IOS_SRC_DIR/"
 cp -f "$SRC/CCZDuoAdaptiveView.m" "$IOS_SRC_DIR/"
 echo "==> 已拷贝 CCZDuoAdaptiveView.{h,m} 到 $IOS_SRC_DIR"
 
+# iOS 27 UIScene 生命周期适配所需文件（由 AppController.mm 内联 #import 编译）
+cp -f "$SRC/CCZSceneDelegate.h" "$IOS_SRC_DIR/"
+cp -f "$SRC/CCZSceneDelegate.m" "$IOS_SRC_DIR/"
+echo "==> 已拷贝 CCZSceneDelegate.{h,m} 到 $IOS_SRC_DIR"
+
 # ---------- 2. 关闭 JIT（必须：iOS 点图标启动 JIT 会闪退；Cocos 官方宏） ----------
 # 引擎宏定义在 libs/cocos2d-x 的 ccConfig.h / 或构建配置里；两处都尝试
 find "$IOS_DIR" -name 'ccConfig.h' -o -name 'CCPlatformConfig.h' | while read -r cfg; do

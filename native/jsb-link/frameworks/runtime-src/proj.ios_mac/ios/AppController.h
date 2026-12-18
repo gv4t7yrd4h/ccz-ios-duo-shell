@@ -31,6 +31,8 @@
 {
 }
 
+// iOS 27 UIScene 适配：CCZSceneDelegate 会接管这个 window 并绑定到 UIWindowScene。
+@property(nonatomic, strong) UIWindow *window;
 @property(nonatomic, readonly) RootViewController* viewController;
 
 @end
