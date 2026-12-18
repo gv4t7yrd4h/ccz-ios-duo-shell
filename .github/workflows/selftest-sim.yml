@@ -105,27 +105,8 @@ jobs:
         run: |
           set -e
           RUNTIME="${{ inputs.device_runtime }}"
-          # 找 iPhone Duo 设备；找不到则建一个
-          UDID=$(xcrun simctl list devices available -j | python3 -c "
-import json,sys
-d=json.load(sys.stdin)
-rt='com.apple.CoreSimulator.SimRuntime.iOS-'"$RUNTIME"''
-target=None
-for k,v in d['devices'].items():
-    if rt in k:
-        for dev in v:
-            if 'Duo' in dev['name'] and dev['isAvailable']:
-                target=dev['udid']; break
-    if target: break
-if not target:
-    for k,v in d['devices'].items():
-        if rt in k:
-            for dev in v:
-                if 'iPhone' in dev['name'] and dev['isAvailable']:
-                    target=dev['udid']; break
-    if target: break
-print(target or '')
-")
+          # 找 iPhone Duo 设备；找不到则退回任意 iPhone
+          UDID=$(xcrun simctl list devices available -j | python3 scripts/pick_sim.py "$RUNTIME")
           echo "UDID=$UDID"
           test -n "$UDID"
           echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
