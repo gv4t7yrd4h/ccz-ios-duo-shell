@@ -28,7 +28,7 @@ set_key "CADisableMinimumFrameDurationOnPhone" bool true
 set_key "UIFileSharingEnabled" bool true
 set_key "LSSupportsOpeningDocumentsInPlace" bool true
 set_key "ITSAppUsesNonExemptEncryption" bool false
-set_key "MinimumOSVersion" string "12.0"
+set_key "MinimumOSVersion" string "15.0"
 
 $PB -c "Delete :UISupportedInterfaceOrientations" "$PLIST" >/dev/null 2>&1 || true
 $PB -c "Add :UISupportedInterfaceOrientations array" "$PLIST"
