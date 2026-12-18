@@ -31,6 +31,12 @@ cp -f "$SRC/CCZSceneDelegate.h" "$IOS_SRC_DIR/"
 cp -f "$SRC/CCZSceneDelegate.m" "$IOS_SRC_DIR/"
 echo "==> 已拷贝 CCZSceneDelegate.{h,m} 到 $IOS_SRC_DIR"
 
+# ★ iPhone Duo 折叠屏适配（真机验证方案移植）：CCZDuoAdapt.mm 由 AppController.mm
+#   静态 #import 编译，SceneDelegate 会调用它。正式 IPA 与自测构建都需要。
+cp -f "$SRC/CCZDuoAdapt.h" "$IOS_SRC_DIR/"
+cp -f "$SRC/CCZDuoAdapt.mm" "$IOS_SRC_DIR/"
+echo "==> 已拷贝 CCZDuoAdapt.{h,mm} 到 $IOS_SRC_DIR"
+
 # ---------- 2. 关闭 JIT（必须：iOS 点图标启动 JIT 会闪退；Cocos 官方宏） ----------
 # 引擎宏定义在 libs/cocos2d-x 的 ccConfig.h / 或构建配置里；两处都尝试
 find "$IOS_DIR" -name 'ccConfig.h' -o -name 'CCPlatformConfig.h' | while read -r cfg; do

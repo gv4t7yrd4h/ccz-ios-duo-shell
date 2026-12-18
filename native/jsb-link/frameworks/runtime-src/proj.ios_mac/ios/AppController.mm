@@ -34,6 +34,8 @@
 // iOS 27 UIScene 生命周期适配：把 SceneDelegate 实现直接内联编译进本文件，
 // 避免改动 pbxproj 的编译源列表（与 Duo 容器一致的注入方式）。
 // CCZSceneDelegate.m 内部会 #import "AppController.h"，此处不会造成循环定义。
+// ★ iPhone Duo 折叠屏适配（必须排在 SceneDelegate 之前：后者会调用 CCZDuoAdapt）。
+#import "CCZDuoAdapt.mm"
 #import "CCZSceneDelegate.m"
 
 
@@ -51,18 +53,19 @@ Application* app = nullptr;
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
     [[SDKWrapper getInstance] application:application didFinishLaunchingWithOptions:launchOptions];
     // Add the view controller's view to the window and display.
+    // ★ iPhone Duo：尺寸统一由 CCZDuoAdapt 管理（hook UIWindow.initWithFrame: 与
+    //   CCEAGLView.layoutSubviews 会在首帧前把 window/EAGL/viewSize 对齐到当前物理屏）。
+    //   这里保持 Cocos 官方模板写法即可，[UIScreen mainScreen].bounds 在 Duo 上是外屏，
+    //   但会被 hook 纠正，不影响最终结果。
     float scale = [[UIScreen mainScreen] scale];
-    CGRect screenBounds = [[UIScreen mainScreen] bounds];
-    // 游戏是横屏 1280x800。[UIScreen mainScreen].bounds 在 iOS 8+ 永远是竖屏值，
-    // 且 iOS 27 Scene 生命周期下引擎的旋转通知不可靠，所以这里从启动就直接用
-    // 横屏尺寸（交换宽高）初始化 Cocos，保证引擎渲染尺寸/触摸换算从一开始就是横屏。
-    CGFloat w = MAX(screenBounds.size.width, screenBounds.size.height);
-    CGFloat h = MIN(screenBounds.size.width, screenBounds.size.height);
-    CGRect bounds = CGRectMake(0, 0, w, h);
+    CGRect bounds = [[UIScreen mainScreen] bounds];
+    // ★ iPhone Duo：用当前物理屏纠正 window frame（内屏 951x669 / 外屏 678x466）
+    bounds = [CCZDuoAdapt adaptWindowFrame:bounds];
     window = [[UIWindow alloc] initWithFrame: bounds];
+    [CCZDuoAdapt rememberWindow:window];
 
-    // cocos2d application instance（横屏尺寸）
-    app = new AppDelegate(w * scale, h * scale);
+    // cocos2d application instance
+    app = new AppDelegate(bounds.size.width * scale, bounds.size.height * scale);
     app->setMultitouch(true);
     
     // Use RootViewController to manage CCEAGLView

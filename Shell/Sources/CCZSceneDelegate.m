@@ -34,6 +34,17 @@
     self.window = appWindow;
     [appWindow makeKeyAndVisible];
 
+    // ★ iPhone Duo 折叠屏：scene.screen 才是当前物理屏（mainScreen 恒为外屏）。
+    //   立即把目标尺寸设为 scene 的真实 bounds，并让 CCEAGLView/引擎对齐。
+    CGRect scb = windowScene.coordinateSpace.bounds;
+    NSLog(@"[CCZScene] willConnect scene.bounds=%gx%g scene.screen=%gx%g",
+          scb.size.width, scb.size.height,
+          windowScene.screen.bounds.size.width, windowScene.screen.bounds.size.height);
+    [CCZDuoAdapt setTargetFromScene:windowScene.screen.bounds reason:"willConnect"];
+    // 0.35s 后再用 coordinateSpace 校准一次（geometry 请求转横屏后尺寸才定）
+    [self performSelector:@selector(calibrateDuoForScene:)
+               withObject:windowScene afterDelay:0.35];
+
     // 游戏是横屏（1280x800）。iOS 16+ Scene 生命周期下，启动方向由 windowScene
     // geometry 决定，AppDelegate 的旋转设置不再生效。延迟到下一轮 runloop 再请求，
     // 确保 rootViewController 已挂载，否则请求会被系统忽略。
@@ -53,13 +64,24 @@
         [windowScene requestGeometryUpdateWithPreferences:prefs errorHandler:^(NSError * _Nonnull error) {
             NSLog(@"[CCZScene] 请求横屏失败: %@", error);
         }];
-        [UIViewController attemptRotationToDeviceOrientation];
+        // ★ 不调 attemptRotationToDeviceOrientation：它让界面跟随设备当前方向，
+        //   与纯横屏冲突（烟雨江湖 V55 真机实证：加了它会被转成竖屏）。
         // 注意：不要补发 UIApplicationDidChangeStatusBarOrientationNotification。
-        // Cocos 引擎收到该通知会用 [UIScreen mainScreen].bounds（iOS 8+ 恒为竖屏值）
-        // 覆盖 _viewSize，把已正确的横屏尺寸改回竖屏。AppController 启动时已用横屏
-        // 尺寸初始化引擎，iOS 27 Scene 下该通知本就不触发，保持横屏尺寸即可。
+        // Cocos 引擎收到该通知会用 [UIScreen mainScreen].bounds（Duo 上是外屏）
+        // 覆盖 _viewSize。尺寸统一由 CCZDuoAdapt 管理。
     }
 }
+
+// 0.35s 后用 coordinateSpace 校准（横屏 geometry 生效后尺寸才稳定）
+- (void)calibrateDuoForScene:(UIWindowScene *)windowScene API_AVAILABLE(ios(13.0)) {
+    CGRect cb = windowScene.coordinateSpace.bounds;
+    NSLog(@"[CCZScene] calibrate coordinate=%gx%g", cb.size.width, cb.size.height);
+    [CCZDuoAdapt setTargetFromScene:cb reason:"calibrate"];
+}
+
+// 注：折叠屏内外屏切换不保证走 scene 回调（烟雨江湖真机日志证实）。
+// 当前物理屏的权威信号来自 CCEAGLView.layoutSubviews 收到的 frame，
+// 由 CCZDuoAdapt 在 hook 里通过 syncFromEngineFrame 反推并跟随，无需在此处理。
 
 // 转发场景生命周期给 AppController，Cocos 的 onPause/onResume 依赖这些
 - (void)sceneDidBecomeActive:(UIScene *)scene API_AVAILABLE(ios(13.0)) {

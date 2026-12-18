@@ -45,23 +45,12 @@ return self;
 // Implement loadView to create a view hierarchy programmatically, without using a nib.
 - (void)loadView {
     // Set EAGLView as view of RootViewController.
-    // 用横屏尺寸（交换宽高）铺满；[UIScreen mainScreen].bounds 在 iOS 8+ 恒为竖屏值。
+    // ★ 尺寸由 CCZDuoAdapt 统一管理：hook CCEAGLView.layoutSubviews 会在首帧前把
+    //   EAGLView.frame 纠正成 TARGET（iPhone Duo 当前物理屏），并刷新引擎 viewSize。
+    //   这里保持 Cocos 官方写法，autoresizing 保证跟随 root view。
     CCEAGLView *__cczEaglView = (__bridge CCEAGLView *)cocos2d::Application::getInstance()->getView();
-    CGRect sb = [[UIScreen mainScreen] bounds];
-    CGFloat bw = MAX(sb.size.width, sb.size.height);
-    CGFloat bh = MIN(sb.size.width, sb.size.height);
-    __cczEaglView.frame = CGRectMake(0, 0, bw, bh);
     __cczEaglView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.view = __cczEaglView;
-}
-
-// window 旋转成横屏后，确保 EAGLView 始终铺满 root view（bounds 即横屏尺寸）。
-- (void)viewDidLayoutSubviews {
-    [super viewDidLayoutSubviews];
-    CCEAGLView *eagl = (CCEAGLView *)self.view;
-    if (eagl && !CGRectEqualToRect(eagl.frame, self.view.bounds)) {
-        eagl.frame = self.view.bounds;
-    }
 }
 
 // Implement viewDidLoad to do additional setup after loading the view, typically from a nib.

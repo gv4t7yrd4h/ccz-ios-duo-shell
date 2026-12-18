@@ -31,7 +31,7 @@ def main() -> int:
     if not ios_src.is_dir():
         ios_src = ios_dir
 
-    # 1) 复制 HUD 源码
+    # 1) 复制 HUD 源码（DuoAdapt 由 inject_duo.sh 负责，正式/自测都会注入）
     for name in ("CCZDebugHUD.h", "CCZDebugHUD.mm"):
         shutil.copyfile(str(src / name), str(ios_src / name))
         print("copied %s -> %s" % (name, ios_src))
@@ -48,15 +48,16 @@ def main() -> int:
 
     text = app.read_text(encoding="utf-8")
 
+    # DuoAdapt import 已在 AppController.mm 源码里静态存在（inject_duo.sh 复制文件）；
+    # HUD import 放 SceneDelegate 之后注入。
     imp = '#import "CCZDebugHUD.mm"\n'
     if imp not in text:
-        # 插到 SceneDelegate import 之后
         marker = '#import "CCZSceneDelegate.m"'
         if marker in text:
             text = text.replace(marker, marker + "\n" + imp, 1)
         else:
             text = imp + text
-        print("inserted HUD import")
+        print("inserted import: %s" % imp.strip())
 
     call = "    [CCZDebugHUD install];\n"
     if call not in text:
