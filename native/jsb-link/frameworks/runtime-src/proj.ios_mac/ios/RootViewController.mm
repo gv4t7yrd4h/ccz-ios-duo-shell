@@ -1,4 +1,3 @@
-#import "CCZDuoAdaptiveView.m"
 /****************************************************************************
  Copyright (c) 2013      cocos2d-x.org
  Copyright (c) 2013-2016 Chukong Technologies Inc.
@@ -46,10 +45,10 @@ return self;
 // Implement loadView to create a view hierarchy programmatically, without using a nib.
 - (void)loadView {
     // Set EAGLView as view of RootViewController
-    CCZDuoAdaptiveView *__cczDuoView = [[CCZDuoAdaptiveView alloc] initWithGameView:(__bridge CCEAGLView *)cocos2d::Application::getInstance()->getView() designResolution:CGSizeMake(1280, 800)];
-    __cczDuoView.frame = [[UIScreen mainScreen] bounds];
-    __cczDuoView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    self.view = __cczDuoView;
+    CCEAGLView *__cczEaglView = (__bridge CCEAGLView *)cocos2d::Application::getInstance()->getView();
+    __cczEaglView.frame = [[UIScreen mainScreen] bounds];
+    __cczEaglView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self.view = __cczEaglView;
 }
 
 // Implement viewDidLoad to do additional setup after loading the view, typically from a nib.

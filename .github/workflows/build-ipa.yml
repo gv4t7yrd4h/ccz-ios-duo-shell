@@ -107,10 +107,14 @@ jobs:
           IPLIST="$NATIVE_DIR/ios/Info.plist"
           test -f "$IPLIST"
           bash scripts/patch_info_plist.sh "$IPLIST"
-          grep -q '__cczDuoView' "$NATIVE_DIR/ios/RootViewController.mm" || {
-            echo "::error::Duo 视图注入失败"
+          grep -q '__cczEaglView' "$NATIVE_DIR/ios/RootViewController.mm" || {
+            echo "::error::EAGLView 原生直挂失败"
             exit 1
           }
+          if grep -q '__cczDuoView' "$NATIVE_DIR/ios/RootViewController.mm"; then
+            echo "::error::仍存在容器包裹（会导致触摸错位/画面偏移）"
+            exit 1
+          fi
           grep -q 'CC_IOS_FORCE_DISABLE_JIT' "$NATIVE_DIR/ccz.xcodeproj/project.pbxproj" || {
             echo "::error::无 JIT 宏缺失"
             exit 1
