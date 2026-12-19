@@ -101,6 +101,8 @@ jobs:
           echo "COCOS_X_ROOT=$ENGINE" >> "$GITHUB_ENV"
 
       - name: 注入 iPhone Duo 适配层并关闭 JIT
+        env:
+          BUNDLE_ID: ${{ inputs.bundle_id || 'com.yourname.cczduo' }}
         run: |
           set -e
           bash scripts/inject_duo.sh "$NATIVE_DIR"

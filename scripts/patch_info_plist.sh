@@ -18,6 +18,10 @@ set_key() {
     fi
 }
 
+# 模拟器安装需要明确的 CFBundleIdentifier（Xcode 的空 PRODUCT_BUNDLE_IDENTIFIER
+# 会把 $(PRODUCT_BUNDLE_IDENTIFIER) 展开成空，导致 "Missing bundle ID"）
+set_key "CFBundleIdentifier" string "${BUNDLE_ID:-com.yourname.cczduo}"
+
 set_key "UILaunchScreen" dict
 set_key "UIRequiresFullScreen" bool true
 set_key "LSApplicationCategoryType" string "public.app-category.role-playing-games"

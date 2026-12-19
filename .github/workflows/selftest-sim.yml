@@ -102,6 +102,7 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/derived" \
             CODE_SIGNING_ALLOWED=NO \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
             ARCHS=arm64 \
             EXCLUDED_ARCHS=x86_64 \
             IPHONEOS_DEPLOYMENT_TARGET=15.0 CC_USE_WEBP=0 \
