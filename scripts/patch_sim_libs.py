@@ -110,21 +110,21 @@ def patch_macho(data: bytes):
         0x2E,  # LC_LINKER_OPTIMIZATION_HINT
         LC_UUID, LC_SOURCE_VERSION,
     }
-    if idx + 1 < len(cmds):
-        nxt = cmds[idx + 1]
-        if nxt[1] in DROPPABLE_ENTIRE and nxt[2] >= 24:
-            region = bytearray(data[32:end])
-            nr, ns = nxt[0] - 32, nxt[2]
-            new_region = bytearray(region[:nr])
-            new_region += struct.pack("<IIIIII", LC_BUILD_VERSION, 24,
-                                      PLATFORM_IOSSIM, MINOS_150, MINOS_150, 0)
-            new_region += region[nr + ns:]
-            buf[32:32 + len(new_region)] = new_region
-            struct.pack_into("<I", buf, 20, len(new_region))
-            # vermin 改成废弃命令，避免链接器仍看到 iOS device 平台
-            struct.pack_into("<I", buf, vermin[0], LC_IDENT)
-            # 文件总长度不变：负载命令区缩短后空出的字节留作填充，数据区偏移不动
-            return bytes(buf), True
+    droppable = next((c for c in cmds[idx + 1:]
+                      if c[1] in DROPPABLE_ENTIRE and c[2] >= 24), None)
+    if droppable is not None:
+        region = bytearray(data[32:end])
+        nr, ns = droppable[0] - 32, droppable[2]
+        new_region = bytearray(region[:nr])
+        new_region += struct.pack("<IIIIII", LC_BUILD_VERSION, 24,
+                                  PLATFORM_IOSSIM, MINOS_150, MINOS_150, 0)
+        new_region += region[nr + ns:]
+        buf[32:32 + len(new_region)] = new_region
+        struct.pack_into("<I", buf, 20, len(new_region))
+        # vermin 改成废弃命令，避免链接器仍看到 iOS device 平台
+        struct.pack_into("<I", buf, vermin[0], LC_IDENT)
+        # 文件总长度不变：负载命令区缩短后空出的字节留作填充，数据区偏移不动
+        return bytes(buf), True
 
     # 兜底：用前一条 16B 可丢弃命令拼接
     if idx > 0:
