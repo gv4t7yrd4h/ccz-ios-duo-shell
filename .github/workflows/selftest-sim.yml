@@ -72,6 +72,11 @@ jobs:
           done
           echo "COCOS_X_ROOT=$ENGINE" >> "$GITHUB_ENV"
 
+      - name: 修复 iOS 27 启动方向断言
+        run: |
+          set -e
+          python3 scripts/patch_rotation.py "$COCOS_X_ROOT"
+
       - name: 注入 Duo/Scene/诊断HUD 适配
         run: |
           set -e
