@@ -34,7 +34,7 @@ for lib in "$LIBDIR"/*.a; do
     if ! file "$obj" 2>/dev/null | grep -q 'Mach-O'; then
       continue
     fi
-    if ! vtool -arch arm64 -set-build-version iossim 15.0 15.0 \
+    if ! vtool -arch arm64 -replace -set-build-version iossim 15.0 15.0 \
       -output "$obj.iossim" "$obj"; then
       echo "[simlib] vtool FAILED: $obj" >&2
       exit 1
