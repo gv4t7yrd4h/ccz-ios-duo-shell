@@ -257,6 +257,9 @@ jobs:
               cp "$PWD/$NATIVE_DIR/ios/Info.plist" "$APP/Info.plist"
             fi
             /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE_ID" "$APP/Info.plist"
+            /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable ccz-mobile" "$APP/Info.plist" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Set :CFBundleName ccz-mobile" "$APP/Info.plist" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 曹操传" "$APP/Info.plist" 2>/dev/null || true
             cp -r "$APP" "$RUNNER_TEMP/out/Payload/"
             codesign --force --sign - --timestamp=none --deep \
               "$RUNNER_TEMP/out/Payload/$(basename "$APP")"
