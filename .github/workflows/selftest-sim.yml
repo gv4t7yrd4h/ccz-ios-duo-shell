@@ -133,6 +133,8 @@ jobs:
         run: |
           set -e
           echo "APP=$APP"
+          ls -la "$APP"
+          file "$APP"/* 2>/dev/null | head -20 || true
           plutil -p "$APP/Info.plist" | head -80
           echo "CFBundleIdentifier=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" 2>&1 || true)"
 
