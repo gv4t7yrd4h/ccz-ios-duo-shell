@@ -94,6 +94,11 @@ jobs:
               otool -l "$OBJ" 2>/dev/null | grep -A6 -E 'LC_BUILD_VERSION|LC_VERSION_MIN|cmd ' | head -60
             fi
           fi
+          echo "=== JS ENGINE CONFIG ==="
+          if [ -d "$PWD/CocosCreator.app" ]; then
+            grep -rn "v8_monolith\|CC_USE_V8\|CC_USE_JSC\|JS_ENGINE" "$PWD/CocosCreator.app/Contents/Resources/cocos2d-x"/cocos/platform/ios/*.xcconfig 2>/dev/null | head -40
+            grep -rn "v8_monolith\|CC_USE_V8\|CC_USE_JSC" "$PWD/CocosCreator.app/Contents/Resources/cocos2d-x"/cocos/scripting/js-bindings/project.pbxproj 2>/dev/null | head -20
+          fi
           echo "=== ENGINE CACHE CHECK ==="
           ls -d "$PWD/CocosCreator.app" 2>/dev/null && echo "engine cached" || echo "no engine cache"
           find "$PWD" -maxdepth 3 -type d -name cocos2d-x 2>/dev/null | head
