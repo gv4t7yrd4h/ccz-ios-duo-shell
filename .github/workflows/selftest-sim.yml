@@ -108,6 +108,8 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/derived" \
             CODE_SIGNING_ALLOWED=NO \
             PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            INFOPLIST_FILE="$PWD/$NATIVE_DIR/ios/Info.plist" \
+            GENERATE_INFOPLIST_FILE=NO \
             ARCHS=arm64 \
             EXCLUDED_ARCHS=x86_64 \
             IPHONEOS_DEPLOYMENT_TARGET=15.0 CC_USE_WEBP=0 \
@@ -115,6 +117,11 @@ jobs:
             build 2>&1 | tee "$RUNNER_TEMP/build.log"
           APP=$(find "$RUNNER_TEMP/derived/Build/Products" -name 'ccz-mobile.app' -type d | head -1)
           test -n "$APP"
+          # 保险：Xcode 27 偶发不拷 Info.plist，直接补一份，确保模拟器能读到 Bundle ID
+          if [ ! -f "$APP/Info.plist" ]; then
+            cp "$PWD/$NATIVE_DIR/ios/Info.plist" "$APP/Info.plist"
+          fi
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE_ID" "$APP/Info.plist"
           echo "APP=$APP" >> "$GITHUB_ENV"
           echo "构建产物: $APP"
 
