@@ -189,6 +189,7 @@ jobs:
         run: |
           set -e
           RUNTIME="${{ inputs.device_runtime }}"
+          mkdir -p "$RUNNER_TEMP/diag"
           # 后台抓 syslog，过滤诊断 tag
           (xcrun simctl spawn "$SIM_UDID" log stream --style compact --level debug \
             > "$RUNNER_TEMP/syslog.txt" 2>&1 &) || true
@@ -253,7 +254,9 @@ jobs:
           else
             echo "::warning::未找到沙盒 ccz_debug.log（HUD 可能未安装成功）"
           fi
-          cp "$RUNNER_TEMP/syslog.txt" "$RUNNER_TEMP/diag/syslog.txt" 2>/dev/null || true
+          grep -iE 'ccz|yourname|SIGSEGV|Exception|crash' "$RUNNER_TEMP/syslog.txt" \
+            > "$RUNNER_TEMP/diag/syslog-filtered.txt" 2>/dev/null || true
+          ls -lh "$RUNNER_TEMP/diag" || true
           cp "$RUNNER_TEMP/app.log" "$RUNNER_TEMP/diag/app.log" 2>/dev/null || true
           cp "$RUNNER_TEMP/launch_console.log" "$RUNNER_TEMP/diag/launch_console.log" 2>/dev/null || true
 
