@@ -10,6 +10,7 @@ import sys
 
 def main() -> int:
     suffix = sys.argv[1] if len(sys.argv) > 1 else "iOS-27-2"
+    prefer = sys.argv[2] if len(sys.argv) > 2 else "duo"
     data = json.load(sys.stdin)
     groups = list(data.get("devices", {}).items())
 
@@ -22,9 +23,15 @@ def main() -> int:
                     return d.get("udid", "")
         return ""
 
-    udid = find(lambda n: "Duo" in n)
-    if not udid:
-        udid = find(lambda n: "iPhone" in n)
+    if prefer == "duo":
+        udid = find(lambda n: "Duo" in n)
+        if not udid:
+            udid = find(lambda n: "iPhone" in n)
+    else:
+        # 非 Duo：优先普通 iPhone（x86_64 模拟器可跑，用于兜底诊断）
+        udid = find(lambda n: "iPhone" in n and "Duo" not in n)
+        if not udid:
+            udid = find(lambda n: "Duo" in n)
     print(udid)
     return 0 if udid else 1
 
