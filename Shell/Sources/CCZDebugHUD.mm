@@ -45,7 +45,10 @@ static void CCZSwizzledTouchesBegin(id self, SEL _cmd, NSSet *touches, UIEvent *
 + (void)install {
     if (__installed) return;
     __installed = YES;
-    __touchLog = [NSMutableString string];
+    // 工程为 MRC（Cocos 2.4 iOS 模板 CLANG_ENABLE_OBJC_ARC=NO）。
+    // 这里必须 alloc/init 持有；用 [NSMutableString string] 会在 autoreleasepool
+    // drain 后变野指针，2 秒后的 snapshot 访问即 SIGSEGV（已实测）。
+    __touchLog = [[NSMutableString alloc] init];
 
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
