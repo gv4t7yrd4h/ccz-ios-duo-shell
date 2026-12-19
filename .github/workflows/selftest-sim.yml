@@ -89,10 +89,15 @@ jobs:
           SCHEME=$(find "$NATIVE_DIR/ccz.xcodeproj/xcshareddata/xcschemes" -name '*.xcscheme' 2>/dev/null | head -1 | xargs basename 2>/dev/null | sed 's/.xcscheme//' || true)
           SCHEME="${SCHEME:-ccz-mobile}"
           echo "scheme=$SCHEME"
+          # 引擎静态库 libcocos2d iOS.a 的 arm64 slice 是 device 版（built for iOS），
+          # 无法链到 iOS-simulator；x86_64 slice 可正常链接（Rosetta 下模拟器可跑）。
+          # 明确用 -arch x86_64 + EXCLUDED_ARCHS=arm64，避免 active arch 选到 arm64。
           xcodebuild -project "$PROJ" -scheme "$SCHEME" -configuration Debug \
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/derived" \
             CODE_SIGNING_ALLOWED=NO \
+            -arch x86_64 \
+            EXCLUDED_ARCHS=arm64 \
             IPHONEOS_DEPLOYMENT_TARGET=15.0 CC_USE_WEBP=0 \
             CC_IOS_FORCE_DISABLE_JIT=1 \
             build 2>&1 | tee "$RUNNER_TEMP/build.log"
