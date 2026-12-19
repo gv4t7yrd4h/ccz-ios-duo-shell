@@ -98,26 +98,33 @@ def patch_macho(data: bytes):
             struct.pack_into("<II", buf, vermin[0] + 24, LC_PREPAGE, 8)
             return bytes(buf), True
 
-    # 通用方案：把紧随其后的命令缩短 8 字节，腾出的空间在负载命令区尾部写 8B 填充。
-    # 负载命令区总长度不变，段/符号的文件偏移都在数据区，因此不受影响。
+    # 丢弃紧随其后的可选命令（如 LC_DYSYMTAB），用其前 24B 写 LC_BUILD_VERSION。
+    # 段/符号数据都在数据区，负载命令区缩短不影响文件偏移。
+    DROPPABLE_ENTIRE = {
+        0x0B,  # LC_DYSYMTAB
+        0x1D,  # LC_CODE_SIGNATURE
+        0x1E,  # LC_SEGMENT_SPLIT_INFO
+        0x26,  # LC_FUNCTION_STARTS
+        0x29,  # LC_DATA_IN_CODE
+        0x2B,  # LC_DYLIB_CODE_SIGN_DRS
+        0x2E,  # LC_LINKER_OPTIMIZATION_HINT
+        LC_UUID, LC_SOURCE_VERSION,
+    }
     if idx + 1 < len(cmds):
         nxt = cmds[idx + 1]
-        if nxt[2] >= 24:
+        if nxt[1] in DROPPABLE_ENTIRE and nxt[2] >= 24:
             region = bytearray(data[32:end])
-            vr = vermin[0] - 32
-            nr = nxt[0] - 32
-            ns = nxt[2]
-            new_region = bytearray(region[:vr])
+            nr, ns = nxt[0] - 32, nxt[2]
+            new_region = bytearray(region[:nr])
             new_region += struct.pack("<IIIIII", LC_BUILD_VERSION, 24,
                                       PLATFORM_IOSSIM, MINOS_150, MINOS_150, 0)
-            shrunk = bytearray(region[nr:nr + ns])
-            struct.pack_into("<I", shrunk, 4, ns - 8)
-            new_region += shrunk[8:]
             new_region += region[nr + ns:]
-            # 16+24 原命令 → 24+16 新命令，负载命令区等长，数据偏移完全不变
-            if len(new_region) == sizeofcmds:
-                buf[32:end] = new_region
-                return bytes(buf), True
+            buf[32:32 + len(new_region)] = new_region
+            struct.pack_into("<I", buf, 20, len(new_region))
+            # vermin 改成废弃命令，避免链接器仍看到 iOS device 平台
+            struct.pack_into("<I", buf, vermin[0], LC_IDENT)
+            # 文件总长度不变：负载命令区缩短后空出的字节留作填充，数据区偏移不动
+            return bytes(buf), True
 
     # 兜底：用前一条 16B 可丢弃命令拼接
     if idx > 0:
