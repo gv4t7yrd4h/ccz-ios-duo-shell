@@ -161,6 +161,51 @@ def patch_archive(path: str) -> int:
     return patched, total
 
 
+
+def count_device_platforms(path: str):
+    """返回 (arm64对象总数, 仍标记为 iOS device 的对象数)"""
+    with open(path, "rb") as f:
+        raw = f.read()
+    if not raw.startswith(AR_MAGIC):
+        return 0, 0
+    pos, total, device = len(AR_MAGIC), 0, 0
+    while pos + 60 <= len(raw):
+        hdr = raw[pos:pos + 60]
+        if hdr[58:60] != b"`\n":
+            break
+        try:
+            size = int(hdr[48:58].decode("ascii").strip())
+        except ValueError:
+            break
+        data = raw[pos + 60:pos + 60 + size]
+        name = hdr[0:16].decode("ascii", "replace").strip()
+        if name.startswith("#1/"):
+            try:
+                n = int(name[3:])
+                data = data[n:]
+            except ValueError:
+                pass
+        if len(data) >= 32 and struct.unpack_from("<I", data, 0)[0] == 0xFEEDFACF \
+                and struct.unpack_from("<i", data, 4)[0] == 0x0100000C:
+            total += 1
+            ncmds, sizeofcmds = struct.unpack_from("<II", data, 16)
+            off, end = 32, 32 + sizeofcmds
+            is_device = False
+            for _ in range(ncmds):
+                if off + 8 > end:
+                    break
+                cmd, cmdsize = struct.unpack_from("<II", data, off)
+                if cmd == LC_VERSION_MIN_IPHONEOS:
+                    is_device = True
+                if cmd == LC_BUILD_VERSION and cmdsize >= 24 \
+                        and struct.unpack_from("<I", data, off + 8)[0] != PLATFORM_IOSSIM:
+                    is_device = True
+                off += cmdsize
+            if is_device:
+                device += 1
+        pos += 60 + size + (size % 2)
+    return total, device
+
 def main() -> int:
     if len(sys.argv) != 3:
         print("usage: patch_sim_libs.py <cocos2d-x root> <output dir>")
@@ -189,8 +234,11 @@ def main() -> int:
             if n == 0:
                 print("[simlib] %s: nothing patched (of %d arm64 objects)" % (name, total))
                 continue
-            os.replace(thin, os.path.join(outdir, name))
-            print("[simlib] %s: patched %d/%d objects -> iossim" % (name, n, total))
+            outpath = os.path.join(outdir, name)
+            os.replace(thin, outpath)
+            t2, d2 = count_device_platforms(outpath)
+            print("[simlib] %s: patched %d/%d objects -> iossim; verify total=%d device_left=%d"
+                  % (name, n, total, t2, d2))
     finally:
         import shutil
         shutil.rmtree(tmpdir, ignore_errors=True)
