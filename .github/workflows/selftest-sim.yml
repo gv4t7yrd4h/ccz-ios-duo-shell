@@ -197,6 +197,14 @@ jobs:
           sleep 20
           echo "== 系统日志中诊断行 =="
           grep -E 'CCZHUD|CCZScene|CCZDuo' "$RUNNER_TEMP/syslog.txt" | tail -80 || true
+          echo "== app 专属日志 =="
+          xcrun simctl spawn "$SIM_UDID" log show --last 3m --style compact \
+            --predicate 'process == "ccz-mobile"' > "$RUNNER_TEMP/app.log" 2>&1 || true
+          tail -120 "$RUNNER_TEMP/app.log" || true
+          echo "== 崩溃报告 =="
+          find "$HOME/Library/Logs/DiagnosticReports" -name 'ccz-mobile*.ips' -mmin -10 \
+            -exec cp {} "$RUNNER_TEMP/diag/" \; 2>/dev/null || true
+          ls -lh "$RUNNER_TEMP/diag" || true
 
       - name: 截图（进入菜单后）
         if: ${{ !inputs.check_plist }}
@@ -228,6 +236,7 @@ jobs:
             echo "::warning::未找到沙盒 ccz_debug.log（HUD 可能未安装成功）"
           fi
           cp "$RUNNER_TEMP/syslog.txt" "$RUNNER_TEMP/diag/syslog.txt" 2>/dev/null || true
+          cp "$RUNNER_TEMP/app.log" "$RUNNER_TEMP/diag/app.log" 2>/dev/null || true
 
       - name: 上传自测结果
         if: ${{ !inputs.check_plist }}
