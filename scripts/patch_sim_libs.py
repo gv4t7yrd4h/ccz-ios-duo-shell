@@ -39,6 +39,10 @@ MINOS_150 = 0x000F0000  # 15.0
 
 
 def patch_macho(data: bytes):
+    """最小改动：把 iOS device 平台命令标记为废弃，链接器将按 simulator 推断。
+
+    不增删负载命令、不改变任何文件大小或符号表偏移。
+    """
     if len(data) < 32:
         return data, False
     if struct.unpack_from("<I", data, 0)[0] != 0xFEEDFACF:  # 64-bit LE
@@ -49,145 +53,22 @@ def patch_macho(data: bytes):
     buf = bytearray(data)
     ncmds, sizeofcmds = struct.unpack_from("<II", buf, 16)
     off, end = 32, 32 + sizeofcmds
-    cmds = []
+    changed = False
     for _ in range(ncmds):
         if off + 8 > end:
             break
         cmd, cmdsize = struct.unpack_from("<II", buf, off)
         if cmdsize < 8 or off + cmdsize > end:
             break
-        cmds.append((off, cmd, cmdsize))
+        if cmd == LC_BUILD_VERSION and cmdsize >= 24:
+            struct.pack_into("<I", buf, off + 8, PLATFORM_IOSSIM)
+            changed = True
+        elif cmd == LC_VERSION_MIN_IPHONEOS:
+            # LC_IDENT 是废弃命令，现代链接器忽略；对象文件变成"无平台命令"
+            struct.pack_into("<I", buf, off, LC_IDENT)
+            changed = True
         off += cmdsize
-
-    build = next((o for o, c, s in cmds if c == LC_BUILD_VERSION and s >= 24), None)
-    if build is not None:
-        struct.pack_into("<I", buf, build + 8, PLATFORM_IOSSIM)
-        return bytes(buf), True
-
-    vermin = next(((o, s) for o, c, s in cmds if c == LC_VERSION_MIN_IPHONEOS), None)
-    if vermin is None:
-        return data, False
-
-    # 优先找 24B 可替换命令（UUID / SOURCE_VERSION）
-    uuid = next((o for o, c, s in cmds if c == LC_UUID and s == 24), None)
-    if uuid is None:
-        uuid = next((o for o, c, s in cmds if s == 24 and c in (LC_SOURCE_VERSION,)), None)
-    if uuid is not None:
-        # 24B: cmd, cmdsize, platform, minos, sdk, ntools
-        struct.pack_into("<IIIIII", buf, uuid,
-                         LC_BUILD_VERSION, 24, PLATFORM_IOSSIM,
-                         MINOS_150, MINOS_150, 0)
-        # 旧 version-min 命令改成已废弃的 LC_IDENT，链接器忽略；cmdsize 仍是 16
-        struct.pack_into("<I", buf, vermin[0], LC_IDENT)
-        return bytes(buf), True
-
-    # 没有 24B 命令时：把紧随其后的 16B 链接器提示命令一起吃掉。
-    # 两条 16B = 32B，重写成 LC_BUILD_VERSION(24B) + LC_PREPAGE(8B)。
-    # ncmds 与 sizeofcmds 都不变，不需要移动任何段数据。
-    idx = next((i for i, (o, c, s) in enumerate(cmds) if o == vermin[0]), -1)
-    if idx < 0:
-        return data, False
-
-    # 优先使用后一条 16B 命令
-    if idx + 1 < len(cmds):
-        nxt = cmds[idx + 1]
-        if nxt[2] == 16 and nxt[1] in DROPPABLE_16:
-            struct.pack_into("<IIIIII", buf, vermin[0],
-                             LC_BUILD_VERSION, 24, PLATFORM_IOSSIM,
-                             MINOS_150, MINOS_150, 0)
-            struct.pack_into("<II", buf, vermin[0] + 24, LC_PREPAGE, 8)
-            return bytes(buf), True
-
-    # 丢弃紧随其后的可选命令（如 LC_DYSYMTAB），用其前 24B 写 LC_BUILD_VERSION。
-    # 段/符号数据都在数据区，负载命令区缩短不影响文件偏移。
-    DROPPABLE_ENTIRE = {
-        0x0B,  # LC_DYSYMTAB
-        0x1D,  # LC_CODE_SIGNATURE
-        0x1E,  # LC_SEGMENT_SPLIT_INFO
-        0x26,  # LC_FUNCTION_STARTS
-        0x29,  # LC_DATA_IN_CODE
-        0x2B,  # LC_DYLIB_CODE_SIGN_DRS
-        0x2E,  # LC_LINKER_OPTIMIZATION_HINT
-        LC_UUID, LC_SOURCE_VERSION,
-    }
-    droppable = next((c for c in cmds[idx + 1:]
-                      if c[1] in DROPPABLE_ENTIRE and c[2] >= 24), None)
-    if droppable is not None:
-        region = bytearray(data[32:end])
-        nr, ns = droppable[0] - 32, droppable[2]
-        new_region = bytearray(region[:nr])
-        new_region += struct.pack("<IIIIII", LC_BUILD_VERSION, 24,
-                                  PLATFORM_IOSSIM, MINOS_150, MINOS_150, 0)
-        new_region += region[nr + ns:]
-        buf[32:32 + len(new_region)] = new_region
-        struct.pack_into("<I", buf, 20, len(new_region))
-        # vermin 改成废弃命令，避免链接器仍看到 iOS device 平台
-        struct.pack_into("<I", buf, vermin[0], LC_IDENT)
-        # 文件总长度不变：负载命令区缩短后空出的字节留作填充，数据区偏移不动
-        return bytes(buf), True
-
-    # 兜底：用前一条 16B 可丢弃命令拼接
-    if idx > 0:
-        prv = cmds[idx - 1]
-        if prv[2] == 16 and prv[1] in DROPPABLE_16:
-            struct.pack_into("<IIIIII", buf, prv[0],
-                             LC_BUILD_VERSION, 24, PLATFORM_IOSSIM,
-                             MINOS_150, MINOS_150, 0)
-            struct.pack_into("<II", buf, prv[0] + 24, LC_PREPAGE, 8)
-            return bytes(buf), True
-
-    return data, False
-
-
-def patch_archive(path: str) -> int:
-    with open(path, "rb") as f:
-        raw = f.read()
-    if not raw.startswith(AR_MAGIC):
-        return 0
-
-    out = bytearray(AR_MAGIC)
-    pos = len(AR_MAGIC)
-    patched = 0
-    total = 0
-    while pos + 60 <= len(raw):
-        hdr = raw[pos:pos + 60]
-        if hdr[58:60] != b"`\n":
-            break
-        try:
-            size = int(hdr[48:58].decode("ascii").strip())
-        except ValueError:
-            break
-        data = raw[pos + 60:pos + 60 + size]
-
-        prefix = b""
-        name = hdr[0:16].decode("ascii", "replace").strip()
-        if name.startswith("#1/"):
-            try:
-                n = int(name[3:])
-                prefix, data = data[:n], data[n:]
-            except ValueError:
-                pass
-
-        probe, _ = patch_macho(data)
-        if probe != data:
-            total += 1
-        new_body, changed = patch_macho(data)
-        if changed:
-            patched += 1
-        new_data = prefix + new_body
-
-        new_hdr = bytearray(hdr)
-        new_hdr[48:58] = ("%-10d" % len(new_data)).encode("ascii")
-        out += new_hdr + new_data
-        if len(new_data) % 2:
-            out += b"\n"
-        pos += 60 + size + (size % 2)
-
-    if patched:
-        with open(path, "wb") as f:
-            f.write(out)
-    return patched, total
-
+    return (bytes(buf), True) if changed else (data, False)
 
 
 def count_device_platforms(path: str):
