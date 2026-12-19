@@ -114,17 +114,28 @@ jobs:
           echo "构建产物: $APP"
 
       - name: 启动 iPhone 模拟器并安装
+        timeout-minutes: 20
         run: |
           set -e
           RUNTIME="${{ inputs.device_runtime }}"
           # 先试 iPhone Duo。注意：Duo 模拟器只跑 arm64，而 Cocos 2.4 预编译库
           # 的 arm64 slice 是 device 版，x86_64 自测包装不进 Duo。
           # 失败时退回普通 iPhone 模拟器，至少拿到 HUD 日志与截图。
+          run_limited() {
+            # simctl 偶尔会无限等待，统一加 5 分钟硬超时
+            if command -v gtimeout >/dev/null 2>&1; then
+              gtimeout 300 "$@"
+            elif command -v timeout >/dev/null 2>&1; then
+              timeout 300 "$@"
+            else
+              "$@"
+            fi
+          }
           install_on() {
             local u="$1"
-            xcrun simctl boot "$u" >/dev/null 2>&1 || true
-            xcrun simctl bootstatus "$u" -b >/dev/null 2>&1 || true
-            xcrun simctl install "$u" "$APP"
+            run_limited xcrun simctl boot "$u" >/dev/null 2>&1 || true
+            run_limited xcrun simctl bootstatus "$u" -b >/dev/null 2>&1 || true
+            run_limited xcrun simctl install "$u" "$APP"
           }
           UDID=$(xcrun simctl list devices available -j | python3 scripts/pick_sim.py "$RUNTIME" duo)
           echo "首选 Duo UDID=$UDID"
