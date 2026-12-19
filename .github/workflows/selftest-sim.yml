@@ -202,6 +202,12 @@ jobs:
           xcrun simctl launch "$SIM_UDID" "$BUNDLE_ID" || true
           echo "已启动，等待游戏进入菜单..."
           sleep 20
+          echo "== 模拟器进程 =="
+          xcrun simctl spawn "$SIM_UDID" ps aux 2>/dev/null | grep -i ccz | head -20 || true
+          echo "== 沙盒文件 =="
+          CONT=$(xcrun simctl get_app_container "$SIM_UDID" "$BUNDLE_ID" data 2>/dev/null || true)
+          echo "CONT=$CONT"
+          find "$CONT" -maxdepth 3 -type f 2>/dev/null | head -40 || true
           echo "== 系统日志中诊断行 =="
           grep -E 'CCZHUD|CCZScene|CCZDuo' "$RUNNER_TEMP/syslog.txt" | tail -80 || true
           echo "== app 专属日志 =="
