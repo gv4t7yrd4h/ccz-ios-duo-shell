@@ -99,6 +99,12 @@ jobs:
             grep -rn "v8_monolith\|CC_USE_V8\|CC_USE_JSC\|JS_ENGINE" "$PWD/CocosCreator.app/Contents/Resources/cocos2d-x"/cocos/platform/ios/*.xcconfig 2>/dev/null | head -40
             grep -rn "v8_monolith\|CC_USE_V8\|CC_USE_JSC" "$PWD/CocosCreator.app/Contents/Resources/cocos2d-x"/cocos/scripting/js-bindings/project.pbxproj 2>/dev/null | head -20
           fi
+          echo "=== CCDEVICE ROTATION ==="
+          if [ -d "$PWD/CocosCreator.app" ]; then
+            F=$(find "$PWD/CocosCreator.app" -name 'CCDevice-ios.mm' | head -1)
+            echo "F=$F"
+            sed -n '215,250p' "$F" 2>/dev/null
+          fi
           echo "=== ENGINE CACHE CHECK ==="
           ls -d "$PWD/CocosCreator.app" 2>/dev/null && echo "engine cached" || echo "no engine cache"
           find "$PWD" -maxdepth 3 -type d -name cocos2d-x 2>/dev/null | head
