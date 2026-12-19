@@ -192,6 +192,13 @@ jobs:
           # 后台抓 syslog，过滤诊断 tag
           (xcrun simctl spawn "$SIM_UDID" log stream --style compact --level debug \
             > "$RUNNER_TEMP/syslog.txt" 2>&1 &) || true
+          echo "== launch console =="
+          (xcrun simctl launch --console "$SIM_UDID" "$BUNDLE_ID" \
+            > "$RUNNER_TEMP/launch_console.log" 2>&1 & echo $! > "$RUNNER_TEMP/console.pid") || true
+          sleep 15
+          kill "$(cat "$RUNNER_TEMP/console.pid")" 2>/dev/null || true
+          cat "$RUNNER_TEMP/launch_console.log" 2>/dev/null || true
+          # 确保 App 处于前台（console 包装进程退出后重新激活）
           xcrun simctl launch "$SIM_UDID" "$BUNDLE_ID" || true
           echo "已启动，等待游戏进入菜单..."
           sleep 20
@@ -237,6 +244,7 @@ jobs:
           fi
           cp "$RUNNER_TEMP/syslog.txt" "$RUNNER_TEMP/diag/syslog.txt" 2>/dev/null || true
           cp "$RUNNER_TEMP/app.log" "$RUNNER_TEMP/diag/app.log" 2>/dev/null || true
+          cp "$RUNNER_TEMP/launch_console.log" "$RUNNER_TEMP/diag/launch_console.log" 2>/dev/null || true
 
       - name: 上传自测结果
         if: ${{ !inputs.check_plist }}
