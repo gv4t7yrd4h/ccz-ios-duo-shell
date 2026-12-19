@@ -13,8 +13,10 @@ test -d "$LIBDIR"
 TMPROOT="$(mktemp -d)"
 trap 'rm -rf "$TMPROOT"' EXIT
 
+echo "[simlib] LIBDIR=$LIBDIR"
 for lib in "$LIBDIR"/*.a; do
   name="$(basename "$lib")"
+  echo "[simlib] BEGIN $name"
   thin="$TMPROOT/$name"
   if ! lipo -thin arm64 "$lib" -o "$thin" 2>/dev/null; then
     echo "[simlib] $name: 无 arm64 slice，跳过"
@@ -32,8 +34,11 @@ for lib in "$LIBDIR"/*.a; do
     if ! file "$obj" 2>/dev/null | grep -q 'Mach-O'; then
       continue
     fi
-    vtool -arch arm64 -set-build-version iossim 15.0 15.0 \
-      -output "$obj.iossim" "$obj" >/dev/null 2>&1
+    if ! vtool -arch arm64 -set-build-version iossim 15.0 15.0 \
+      -output "$obj.iossim" "$obj"; then
+      echo "[simlib] vtool FAILED: $obj" >&2
+      exit 1
+    fi
     mv "$obj.iossim" "$obj"
     count=$((count + 1))
   done
