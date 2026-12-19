@@ -13,6 +13,11 @@ on:
         default: 'iOS-27-2'
         type: choice
         options: ['iOS-27-2', 'iOS-27-2-iPhone19-4', 'iOS-27-1']
+      check_plist:
+        description: '只构建并检查产物 Info.plist，不启动模拟器'
+        required: false
+        default: false
+        type: boolean
 
 env:
   CREATOR_VERSION: "2.4.11"
@@ -113,7 +118,15 @@ jobs:
           echo "APP=$APP" >> "$GITHUB_ENV"
           echo "构建产物: $APP"
 
+      - name: 检查产物 Info.plist
+        run: |
+          set -e
+          echo "APP=$APP"
+          plutil -p "$APP/Info.plist" | head -80
+          echo "CFBundleIdentifier=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist" 2>&1 || true)"
+
       - name: 启动 iPhone 模拟器并安装
+        if: ${{ !inputs.check_plist }}
         timeout-minutes: 20
         run: |
           set -e
@@ -156,6 +169,7 @@ jobs:
           echo "安装完成"
 
       - name: 运行并抓系统日志
+        if: ${{ !inputs.check_plist }}
         run: |
           set -e
           RUNTIME="${{ inputs.device_runtime }}"
@@ -169,6 +183,7 @@ jobs:
           grep -E 'CCZHUD|CCZScene' "$RUNNER_TEMP/syslog.txt" | tail -80 || true
 
       - name: 截图（进入菜单后）
+        if: ${{ !inputs.check_plist }}
         run: |
           set -e
           mkdir -p "$RUNNER_TEMP/shots"
@@ -179,6 +194,7 @@ jobs:
           ls -lh "$RUNNER_TEMP/shots/"
 
       - name: 拉取沙盒诊断日志
+        if: ${{ !inputs.check_plist }}
         run: |
           set -e
           mkdir -p "$RUNNER_TEMP/diag"
@@ -196,6 +212,7 @@ jobs:
           cp "$RUNNER_TEMP/syslog.txt" "$RUNNER_TEMP/diag/syslog.txt" 2>/dev/null || true
 
       - name: 上传自测结果
+        if: ${{ !inputs.check_plist }}
         uses: actions/upload-artifact@v4
         with:
           name: 曹操传自测-截图与日志
