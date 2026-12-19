@@ -22,6 +22,17 @@ LC_VERSION_MIN_IPHONEOS = 0x25
 LC_SOURCE_VERSION = 0x2A
 LC_LINKER_OPTIMIZATION_HINT = 0x2E
 LC_PREPAGE = 0x0A  # 16 字节以内、链接器忽略的废弃命令
+# 16 字节的 linkedit 数据命令，丢弃不影响链接
+DROPPABLE_16 = {
+    0x08,  # LC_IDENT
+    0x0A,  # LC_PREPAGE
+    0x1D,  # LC_CODE_SIGNATURE
+    0x1E,  # LC_SEGMENT_SPLIT_INFO
+    0x26,  # LC_FUNCTION_STARTS
+    0x29,  # LC_DATA_IN_CODE
+    0x2B,  # LC_DYLIB_CODE_SIGN_DRS
+    0x2E,  # LC_LINKER_OPTIMIZATION_HINT
+}
 LC_BUILD_VERSION = 0x32
 PLATFORM_IOSSIM = 7
 MINOS_150 = 0x000F0000  # 15.0
@@ -74,16 +85,30 @@ def patch_macho(data: bytes):
     # 两条 16B = 32B，重写成 LC_BUILD_VERSION(24B) + LC_PREPAGE(8B)。
     # ncmds 与 sizeofcmds 都不变，不需要移动任何段数据。
     idx = next((i for i, (o, c, s) in enumerate(cmds) if o == vermin[0]), -1)
-    if idx < 0 or idx + 1 >= len(cmds):
+    if idx < 0:
         return data, False
-    nxt = cmds[idx + 1]
-    if nxt[2] != 16 or nxt[1] not in (LC_LINKER_OPTIMIZATION_HINT, LC_IDENT, LC_PREPAGE):
-        return data, False
-    struct.pack_into("<IIIIII", buf, vermin[0],
-                     LC_BUILD_VERSION, 24, PLATFORM_IOSSIM,
-                     MINOS_150, MINOS_150, 0)
-    struct.pack_into("<II", buf, vermin[0] + 24, LC_PREPAGE, 8)
-    return bytes(buf), True
+
+    # 优先使用后一条 16B 命令
+    if idx + 1 < len(cmds):
+        nxt = cmds[idx + 1]
+        if nxt[2] == 16 and nxt[1] in DROPPABLE_16:
+            struct.pack_into("<IIIIII", buf, vermin[0],
+                             LC_BUILD_VERSION, 24, PLATFORM_IOSSIM,
+                             MINOS_150, MINOS_150, 0)
+            struct.pack_into("<II", buf, vermin[0] + 24, LC_PREPAGE, 8)
+            return bytes(buf), True
+
+    # 否则用前一条 16B 命令：24B build-version 放在前一条位置，8B 填充放在 vermin 尾部
+    if idx > 0:
+        prv = cmds[idx - 1]
+        if prv[2] == 16 and prv[1] in DROPPABLE_16:
+            struct.pack_into("<IIIIII", buf, prv[0],
+                             LC_BUILD_VERSION, 24, PLATFORM_IOSSIM,
+                             MINOS_150, MINOS_150, 0)
+            struct.pack_into("<II", buf, prv[0] + 24, LC_PREPAGE, 8)
+            return bytes(buf), True
+
+    return data, False
 
 
 def patch_archive(path: str) -> int:
@@ -95,6 +120,7 @@ def patch_archive(path: str) -> int:
     out = bytearray(AR_MAGIC)
     pos = len(AR_MAGIC)
     patched = 0
+    total = 0
     while pos + 60 <= len(raw):
         hdr = raw[pos:pos + 60]
         if hdr[58:60] != b"`\n":
@@ -114,6 +140,9 @@ def patch_archive(path: str) -> int:
             except ValueError:
                 pass
 
+        probe, _ = patch_macho(data)
+        if probe != data:
+            total += 1
         new_body, changed = patch_macho(data)
         if changed:
             patched += 1
@@ -129,7 +158,7 @@ def patch_archive(path: str) -> int:
     if patched:
         with open(path, "wb") as f:
             f.write(out)
-    return patched
+    return patched, total
 
 
 def main() -> int:
@@ -156,12 +185,12 @@ def main() -> int:
             if ret.returncode != 0:
                 print("[simlib] %s: no arm64 slice, skip" % name)
                 continue
-            n = patch_archive(thin)
+            n, total = patch_archive(thin)
             if n == 0:
-                print("[simlib] %s: nothing patched" % name)
+                print("[simlib] %s: nothing patched (of %d arm64 objects)" % (name, total))
                 continue
             os.replace(thin, os.path.join(outdir, name))
-            print("[simlib] %s: patched %d objects -> iossim" % (name, n))
+            print("[simlib] %s: patched %d/%d objects -> iossim" % (name, n, total))
     finally:
         import shutil
         shutil.rmtree(tmpdir, ignore_errors=True)
