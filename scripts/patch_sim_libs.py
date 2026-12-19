@@ -98,7 +98,29 @@ def patch_macho(data: bytes):
             struct.pack_into("<II", buf, vermin[0] + 24, LC_PREPAGE, 8)
             return bytes(buf), True
 
-    # 否则用前一条 16B 命令：24B build-version 放在前一条位置，8B 填充放在 vermin 尾部
+    # 通用方案：把紧随其后的命令缩短 8 字节，腾出的空间在负载命令区尾部写 8B 填充。
+    # 负载命令区总长度不变，段/符号的文件偏移都在数据区，因此不受影响。
+    if idx + 1 < len(cmds):
+        nxt = cmds[idx + 1]
+        if nxt[2] >= 24:
+            region = bytearray(data[32:end])
+            vr = vermin[0] - 32
+            nr = nxt[0] - 32
+            ns = nxt[2]
+            new_region = bytearray(region[:vr])
+            new_region += struct.pack("<IIIIII", LC_BUILD_VERSION, 24,
+                                      PLATFORM_IOSSIM, MINOS_150, MINOS_150, 0)
+            shrunk = bytearray(region[nr:nr + ns])
+            struct.pack_into("<I", shrunk, 4, ns - 8)
+            new_region += shrunk[8:]
+            new_region += region[nr + ns:]
+            new_region += struct.pack("<II", LC_PREPAGE, 8)
+            if len(new_region) == sizeofcmds:
+                buf[32:end] = new_region
+                struct.pack_into("<I", buf, 16, ncmds + 1)
+                return bytes(buf), True
+
+    # 兜底：用前一条 16B 可丢弃命令拼接
     if idx > 0:
         prv = cmds[idx - 1]
         if prv[2] == 16 and prv[1] in DROPPABLE_16:
