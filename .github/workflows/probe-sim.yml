@@ -67,7 +67,19 @@ jobs:
             file "$OBJ" 2>/dev/null || true
             otool -l "$OBJ" 2>/dev/null | grep -A8 -E 'LC_BUILD_VERSION|LC_VERSION_MIN' | head -40
             echo "--- vtool help ---"
-            xcrun vtool -h 2>&1 | head -60
+            xcrun vtool -h 2>&1 | head -16
+            echo "--- vtool patch test ---"
+            xcrun vtool -arch arm64 -set-build-version iossim 15.0 15.0 -output "$TMP/libfreetype_sim.a" "$LIB" 2>&1 | head -20
+            ls -lh "$TMP/libfreetype_sim.a" 2>/dev/null || true
+            if [ -f "$TMP/libfreetype_sim.a" ]; then
+              echo "--- patched archive members ---"
+              ar t "$TMP/libfreetype_sim.a" 2>/dev/null | head -5
+              OBJ2=$(ar t "$TMP/libfreetype_sim.a" 2>/dev/null | grep -m1 '\.o$')
+              if [ -n "$OBJ2" ]; then
+                (cd "$TMP" && ar x "$TMP/libfreetype_sim.a" "$OBJ2" 2>/dev/null || true)
+                otool -l "$TMP/$OBJ2" 2>/dev/null | grep -A6 -E 'LC_BUILD_VERSION|LC_VERSION_MIN' | head -20 || true
+              fi
+            fi
           fi
           echo "=== ENGINE CACHE CHECK ==="
           ls -d "$PWD/CocosCreator.app" 2>/dev/null && echo "engine cached" || echo "no engine cache"
