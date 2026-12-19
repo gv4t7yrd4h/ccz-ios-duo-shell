@@ -5,9 +5,25 @@ on:
 
 jobs:
   probe:
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
+      - name: 选择 Xcode 27.2
+        run: |
+          if [ -d /Applications/Xcode_27.2.app ]; then sudo xcode-select -s /Applications/Xcode_27.2.app; fi
+          xcodebuild -version
+      - name: 缓存 cocos2d-x 引擎源码
+        id: engine-cache
+        uses: actions/cache@v4
+        with:
+          path: CocosCreator.app
+          key: cocos-creator-2.4.11-mac-engine-v1
+      - name: 下载 Cocos Creator（仅引擎源码）
+        if: steps.engine-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fL --retry 3 -o cocos.zip "https://download.cocos.com/CocosCreator/v2.4.11/CocosCreator-v2.4.11-mac-20230104.zip"
+          unzip -q cocos.zip
+          xattr -cr CocosCreator.app || true
       - name: 环境探测
         run: |
           set +e
