@@ -45,6 +45,18 @@ jobs:
               lipo -archs "$lib" 2>/dev/null || true
             done
           fi
+          echo "=== ENGINE EXTERNAL DIRS ==="
+          if [ -d "$PWD/CocosCreator.app" ]; then
+            EXT=$(find "$PWD/CocosCreator.app" -type d -path '*/cocos2d-x/external' | head -1)
+            echo "EXT=$EXT"
+            ls -la "$EXT/ios/libs" 2>/dev/null | head -60
+            echo "--- sources top ---"
+            ls "$EXT/sources" 2>/dev/null | head -80
+            echo "--- ios subdirs ---"
+            find "$EXT/ios" -maxdepth 2 -type d 2>/dev/null | head -80
+            echo "--- cmake/build scripts ---"
+            find "$EXT" -maxdepth 3 -iname 'CMakeLists.txt' -o -iname '*build*.sh' 2>/dev/null | head -80
+          fi
           echo "=== ENGINE CACHE CHECK ==="
           ls -d "$PWD/CocosCreator.app" 2>/dev/null && echo "engine cached" || echo "no engine cache"
           find "$PWD" -maxdepth 3 -type d -name cocos2d-x 2>/dev/null | head
