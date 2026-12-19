@@ -19,7 +19,7 @@
 #include "cocos2d.h"
 #include "platform/CCApplication.h"
 
-#define CCZ_TAG "[CCZDuo]"
+#define CCZ_TAG @"[CCZDuo]"
 
 // ---------------- 目标屏状态 ----------------
 static CGRect  g_target = {{0,0},{0,0}};
@@ -134,8 +134,8 @@ static void install(void) {
     if (done) return;
     seedKnown();
 
-    // 先用已知屏里面积最大的兜底（内屏），scene 连上后会被校准
-    setTarget(CGSizeMake(951, 669), "seed-inner");
+    // 不预设尺寸：scene 连上后给出真实 bounds，或由引擎首帧 frame 反推。
+    // 早期预设 951x669 会在外屏启动时强行套用内屏尺寸，导致黑边/错位。
 
     // hook CCEAGLView.layoutSubviews
     Class eagl = objc_getClass("CCEAGLView");
