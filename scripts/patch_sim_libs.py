@@ -114,10 +114,9 @@ def patch_macho(data: bytes):
             struct.pack_into("<I", shrunk, 4, ns - 8)
             new_region += shrunk[8:]
             new_region += region[nr + ns:]
-            # 负载命令区缩短 8 字节；末尾 8B 留作填充，段/符号数据偏移不变
-            if len(new_region) == sizeofcmds - 8:
-                buf[32:end - 8] = new_region
-                struct.pack_into("<I", buf, 20, sizeofcmds - 8)
+            # 16+24 原命令 → 24+16 新命令，负载命令区等长，数据偏移完全不变
+            if len(new_region) == sizeofcmds:
+                buf[32:end] = new_region
                 return bytes(buf), True
 
     # 兜底：用前一条 16B 可丢弃命令拼接
