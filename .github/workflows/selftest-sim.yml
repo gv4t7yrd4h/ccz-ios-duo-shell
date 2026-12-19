@@ -87,7 +87,7 @@ jobs:
           set -e
           # iPhone Duo 模拟器只跑 arm64；Cocos 自带 arm64 slice 是 device 版，链接器会拒绝。
           # 把每个 .a 拆开，用 vtool 将 LC_BUILD_VERSION 平台改为 iossim 后重新封装。
-          bash scripts/patch_sim_libs.sh "$COCOS_X_ROOT"
+          python3 scripts/patch_sim_libs.py "$COCOS_X_ROOT"
 
       - name: 构建 iOS Simulator 版本
         run: |
