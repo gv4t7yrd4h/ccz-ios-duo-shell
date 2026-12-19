@@ -92,11 +92,13 @@ jobs:
           set -e
           # iPhone Duo 模拟器只跑 arm64；Cocos 自带 arm64 slice 是 device 版，链接器会拒绝。
           # 把每个 .a 拆开，用 vtool 将 LC_BUILD_VERSION 平台改为 iossim 后重新封装。
-          python3 scripts/patch_sim_libs.py "$COCOS_X_ROOT"
+          SIMLIBS="$RUNNER_TEMP/simlibs"
+          python3 scripts/patch_sim_libs.py "$COCOS_X_ROOT" "$SIMLIBS"
+          echo "SIMLIBS=$SIMLIBS" >> "$GITHUB_ENV"
 
       - name: 构建 iOS Simulator 版本
         run: |
-          set -e
+          set -eo pipefail
           PROJ="$NATIVE_DIR/ccz.xcodeproj"
           SCHEME=$(find "$NATIVE_DIR/ccz.xcodeproj/xcshareddata/xcschemes" -name '*.xcscheme' 2>/dev/null | head -1 | xargs basename 2>/dev/null | sed 's/.xcscheme//' || true)
           SCHEME="${SCHEME:-ccz-mobile}"
@@ -110,6 +112,7 @@ jobs:
             PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
             INFOPLIST_FILE="$PWD/$NATIVE_DIR/ios/Info.plist" \
             GENERATE_INFOPLIST_FILE=NO \
+            LIBRARY_SEARCH_PATHS="$SIMLIBS $COCOS_X_ROOT/external/ios/libs" \
             ARCHS=arm64 \
             EXCLUDED_ARCHS=x86_64 \
             IPHONEOS_DEPLOYMENT_TARGET=15.0 CC_USE_WEBP=0 \

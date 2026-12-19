@@ -196,7 +196,7 @@ jobs:
         env:
           BUNDLE_ID: ${{ inputs.bundle_id || 'com.yourname.cczduo' }}
         run: |
-          set -e
+          set -eo pipefail
           PROJ="$NATIVE_DIR/ccz.xcodeproj"
           SCHEME=$(find "$NATIVE_DIR/ccz.xcodeproj/xcshareddata/xcschemes" -name '*.xcscheme' 2>/dev/null | head -1 | xargs basename 2>/dev/null | sed 's/.xcscheme//' || true)
           SCHEME="${SCHEME:-ccz-mobile}"

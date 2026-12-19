@@ -20,6 +20,8 @@ LC_IDENT = 0x08
 LC_UUID = 0x1B
 LC_VERSION_MIN_IPHONEOS = 0x25
 LC_SOURCE_VERSION = 0x2A
+LC_LINKER_OPTIMIZATION_HINT = 0x2E
+LC_PREPAGE = 0x0A  # 16 字节以内、链接器忽略的废弃命令
 LC_BUILD_VERSION = 0x32
 PLATFORM_IOSSIM = 7
 MINOS_150 = 0x000F0000  # 15.0
@@ -55,18 +57,32 @@ def patch_macho(data: bytes):
     if vermin is None:
         return data, False
 
+    # 优先找 24B 可替换命令（UUID / SOURCE_VERSION）
     uuid = next((o for o, c, s in cmds if c == LC_UUID and s == 24), None)
     if uuid is None:
         uuid = next((o for o, c, s in cmds if s == 24 and c in (LC_SOURCE_VERSION,)), None)
-    if uuid is None:
-        return data, False
+    if uuid is not None:
+        # 24B: cmd, cmdsize, platform, minos, sdk, ntools
+        struct.pack_into("<IIIIII", buf, uuid,
+                         LC_BUILD_VERSION, 24, PLATFORM_IOSSIM,
+                         MINOS_150, MINOS_150, 0)
+        # 旧 version-min 命令改成已废弃的 LC_IDENT，链接器忽略；cmdsize 仍是 16
+        struct.pack_into("<I", buf, vermin[0], LC_IDENT)
+        return bytes(buf), True
 
-    # 24B: cmd, cmdsize, platform, minos, sdk, ntools
-    struct.pack_into("<IIIIII", buf, uuid,
+    # 没有 24B 命令时：把紧随其后的 16B 链接器提示命令一起吃掉。
+    # 两条 16B = 32B，重写成 LC_BUILD_VERSION(24B) + LC_PREPAGE(8B)。
+    # ncmds 与 sizeofcmds 都不变，不需要移动任何段数据。
+    idx = next((i for i, (o, c, s) in enumerate(cmds) if o == vermin[0]), -1)
+    if idx < 0 or idx + 1 >= len(cmds):
+        return data, False
+    nxt = cmds[idx + 1]
+    if nxt[2] != 16 or nxt[1] not in (LC_LINKER_OPTIMIZATION_HINT, LC_IDENT, LC_PREPAGE):
+        return data, False
+    struct.pack_into("<IIIIII", buf, vermin[0],
                      LC_BUILD_VERSION, 24, PLATFORM_IOSSIM,
                      MINOS_150, MINOS_150, 0)
-    # 旧 version-min 命令改成已废弃的 LC_IDENT，链接器忽略；cmdsize 仍是 16
-    struct.pack_into("<I", buf, vermin[0], LC_IDENT)
+    struct.pack_into("<II", buf, vermin[0] + 24, LC_PREPAGE, 8)
     return bytes(buf), True
 
 
@@ -117,14 +133,16 @@ def patch_archive(path: str) -> int:
 
 
 def main() -> int:
-    if len(sys.argv) != 2:
-        print("usage: patch_sim_libs.py <cocos2d-x root>")
+    if len(sys.argv) != 3:
+        print("usage: patch_sim_libs.py <cocos2d-x root> <output dir>")
         return 2
     engine = sys.argv[1]
+    outdir = sys.argv[2]
     libdir = os.path.join(engine, "external", "ios", "libs")
     if not os.path.isdir(libdir):
         print("library dir not found: " + libdir)
         return 2
+    os.makedirs(outdir, exist_ok=True)
 
     tmpdir = tempfile.mkdtemp(prefix="ccz-simlibs-")
     try:
@@ -142,7 +160,7 @@ def main() -> int:
             if n == 0:
                 print("[simlib] %s: nothing patched" % name)
                 continue
-            os.replace(thin, lib)
+            os.replace(thin, os.path.join(outdir, name))
             print("[simlib] %s: patched %d objects -> iossim" % (name, n))
     finally:
         import shutil
