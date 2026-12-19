@@ -225,6 +225,16 @@ def count_device_platforms(path: str):
                 off += cmdsize
             if is_device:
                 device += 1
+                if device <= 3:
+                    cmds_dbg = []
+                    off, end = 32, 32 + sizeofcmds
+                    for _ in range(ncmds):
+                        if off + 8 > end:
+                            break
+                        c, sz = struct.unpack_from("<II", data, off)
+                        cmds_dbg.append("0x%02x/%d" % (c & 0x7fffffff, sz))
+                        off += sz
+                    print("[simlib]   device obj sample cmds: %s" % ",".join(cmds_dbg))
         pos += 60 + size + (size % 2)
     return total, device
 
