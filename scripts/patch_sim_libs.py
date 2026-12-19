@@ -71,6 +71,56 @@ def patch_macho(data: bytes):
     return (bytes(buf), True) if changed else (data, False)
 
 
+def patch_archive(path: str):
+    """原地改写 ar 静态库中的 arm64 Mach-O 目标文件；返回 (已改数, 对象总数)。"""
+    with open(path, "rb") as f:
+        raw = f.read()
+    if not raw.startswith(AR_MAGIC):
+        return 0, 0
+
+    out = bytearray(AR_MAGIC)
+    pos = len(AR_MAGIC)
+    patched = 0
+    total = 0
+    while pos + 60 <= len(raw):
+        hdr = raw[pos:pos + 60]
+        if hdr[58:60] != b"`\n":
+            break
+        try:
+            size = int(hdr[48:58].decode("ascii").strip())
+        except ValueError:
+            break
+        data = raw[pos + 60:pos + 60 + size]
+
+        prefix = b""
+        name = hdr[0:16].decode("ascii", "replace").strip()
+        if name.startswith("#1/"):
+            try:
+                n = int(name[3:])
+                prefix, data = data[:n], data[n:]
+            except ValueError:
+                pass
+
+        new_body, changed = patch_macho(data)
+        if new_body != data:
+            total += 1
+        if changed:
+            patched += 1
+        new_data = prefix + new_body
+
+        new_hdr = bytearray(hdr)
+        new_hdr[48:58] = ("%-10d" % len(new_data)).encode("ascii")
+        out += new_hdr + new_data
+        if len(new_data) % 2:
+            out += b"\n"
+        pos += 60 + size + (size % 2)
+
+    if patched:
+        with open(path, "wb") as f:
+            f.write(out)
+    return patched, total
+
+
 def count_device_platforms(path: str):
     """返回 (arm64对象总数, 仍标记为 iOS device 的对象数)"""
     with open(path, "rb") as f:
